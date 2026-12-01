@@ -3,7 +3,7 @@
 A modular, real-time multiplayer and AI-bot tabletop gaming platform built with **FastAPI**, **WebSockets**, **Redis**, **PostgreSQL**, **Stockfish**, and **Tailwind CSS** — featuring a unified **"Modern Tabletop Club"** aesthetic with persistent Light/Dark mode and synthesized **Web Audio API** sound effects.
 
 ---
-
+Live Demo: [https://game-pub.up.railway.app](https://game-pub.up.railway.app)
 ## Supported Games
 
 | Game | Modes | Engine & AI |
