@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from app.core.config import settings
 from app.core.database import close_db
 from app.core.redis_client import close_redis, init_redis
-from app.routers import health, lobby
+from app.routers import health, lobby, ws
 
 logging.basicConfig(
     level=logging.DEBUG if settings.DEBUG else logging.INFO,
@@ -20,7 +20,9 @@ logging.basicConfig(
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-FRONTEND_INDEX = BASE_DIR / "frontend" / "index.html"
+FRONTEND_DIR = BASE_DIR / "frontend"
+FRONTEND_INDEX = FRONTEND_DIR / "index.html"
+FRONTEND_CHECKERS = FRONTEND_DIR / "checkers.html"
 
 
 @asynccontextmanager
@@ -49,9 +51,17 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(lobby.router)
+app.include_router(ws.router)
 
 
 @app.get("/", include_in_schema=False)
 async def serve_lobby() -> FileResponse:
     """Serve the Game Hub single-page Lobby UI."""
     return FileResponse(FRONTEND_INDEX)
+
+
+@app.get("/checkers", include_in_schema=False)
+@app.get("/checkers.html", include_in_schema=False)
+async def serve_checkers() -> FileResponse:
+    """Serve the Checkers (Dam) game page."""
+    return FileResponse(FRONTEND_CHECKERS)

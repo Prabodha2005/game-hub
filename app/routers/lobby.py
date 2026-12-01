@@ -1,9 +1,19 @@
-"""Game Hub lobby endpoints for listing supported games and modes."""
+"""Game Hub lobby endpoints for listing supported games and managing rooms."""
 
 from typing import Literal
 
-from fastapi import APIRouter
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, Field
+
+from app.core.rooms import (
+    Difficulty,
+    GameType,
+    RoomMode,
+    create_room,
+    get_room_by_code,
+    join_room,
+    serialize_room_for_client,
+)
 
 router = APIRouter(prefix="/api/lobby", tags=["Lobby"])
 
@@ -22,19 +32,46 @@ class GameCatalogItem(BaseModel):
     accent: str
 
 
+class CreateRoomRequest(BaseModel):
+    """Request payload for creating a multiplayer or bot room."""
+
+    game_type: GameType
+    mode: RoomMode = "multiplayer"
+    player_name: str = Field(default="Guest_01", min_length=1, max_length=24)
+    player_id: str | None = None
+    difficulty: Difficulty = "medium"
+
+
+class JoinRoomRequest(BaseModel):
+    """Request payload for joining an existing room by code."""
+
+    player_name: str = Field(default="Guest_02", min_length=1, max_length=24)
+    player_id: str | None = None
+
+
+class RoomSessionResponse(BaseModel):
+    """Response returned when creating or joining a game room."""
+
+    room_code: str
+    game_type: GameType
+    player_id: str
+    color: str
+    room: dict
+
+
 GAME_CATALOG: list[GameCatalogItem] = [
     GameCatalogItem(
         id="checkers",
         name="Checkers (Dam)",
-        subtitle="8x8 & International Tactical Board",
+        subtitle="8x8 & Tactical Capture Rules",
         description=(
-            "Classic diagonal captures, king promotions, and multi-jump combos "
-            "with real-time WebSocket rooms or solo play against a tactical bot."
+            "Classic diagonal captures, mandatory multi-jumps, king promotions, "
+            "and real-time WebSocket rooms or solo play against a Minimax bot."
         ),
         min_players=2,
         max_players=2,
         modes=["multiplayer", "bot"],
-        status="coming_soon",
+        status="available",
         accent="emerald",
     ),
     GameCatalogItem(
@@ -72,3 +109,77 @@ GAME_CATALOG: list[GameCatalogItem] = [
 async def list_games() -> list[GameCatalogItem]:
     """Return the catalog of supported games and available play modes."""
     return GAME_CATALOG
+
+
+@router.post(
+    "/rooms",
+    response_model=RoomSessionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_game_room(payload: CreateRoomRequest) -> RoomSessionResponse:
+    """Create a new game room in Redis and return the creator's seat details."""
+    try:
+        room, pid, color = await create_room(
+            game_type=payload.game_type,
+            mode=payload.mode,
+            player_name=payload.player_name,
+            player_id=payload.player_id,
+            difficulty=payload.difficulty,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+
+    return RoomSessionResponse(
+        room_code=room["room_code"],
+        game_type=room["game_type"],
+        player_id=pid,
+        color=color,
+        room=serialize_room_for_client(room),
+    )
+
+
+@router.get("/rooms/{room_code}")
+async def fetch_room(room_code: str) -> dict:
+    """Fetch public room metadata and current state by 6-character room code."""
+    room = await get_room_by_code(room_code)
+    if room is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Room not found or has expired.",
+        )
+    return serialize_room_for_client(room)
+
+
+@router.post("/rooms/{room_code}/join", response_model=RoomSessionResponse)
+async def join_game_room(
+    room_code: str, payload: JoinRoomRequest
+) -> RoomSessionResponse:
+    """Join an existing room by code or reconnect an existing player."""
+    try:
+        room, pid, color = await join_room(
+            room_code=room_code,
+            player_name=payload.player_name,
+            player_id=payload.player_id,
+        )
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
+
+    return RoomSessionResponse(
+        room_code=room["room_code"],
+        game_type=room["game_type"],
+        player_id=pid,
+        color=color,
+        room=serialize_room_for_client(room),
+    )

@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checkers (Dam) — Online Game Hub</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            surface: {
+              950: '#070b14',
+              900: '#0d1322',
+              800: '#151d33',
+              700: '#1f2a47',
+            },
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="min-h-screen bg-surface-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <!-- Ambient Background -->
+  <div class="pointer-events-none fixed inset-0 overflow-hidden">
+    <div class="absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-emerald-600/10 blur-3xl"></div>
+    <div class="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-indigo-600/10 blur-3xl"></div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-20 border-b border-slate-800/80 bg-surface-950/85 backdrop-blur-md">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
+      <div class="flex items-center gap-3">
+        <a
+          href="/"
+          class="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-surface-900 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:bg-surface-800 hover:text-white"
+        >
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+          Back to Lobby
+        </a>
+        <div>
+          <h1 class="text-base font-semibold tracking-tight text-white">Checkers (Dam)</h1>
+          <p class="text-[11px] text-slate-400">8x8 Mandatory Capture &amp; King Promotion</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2 rounded-xl border border-slate-800 bg-surface-900 px-3 py-1.5">
+          <label for="player-name" class="text-xs font-medium text-slate-400">Player</label>
+          <input
+            id="player-name"
+            type="text"
+            maxlength="20"
+            placeholder="Guest_01"
+            class="w-28 bg-transparent text-sm font-medium text-white placeholder-slate-500 focus:outline-none"
+          />
+        </div>
+
+        <div
+          id="ws-badge"
+          class="hidden items-center gap-2 rounded-xl border border-slate-800 bg-surface-900 px-3 py-1.5 text-xs font-medium text-slate-300"
+        >
+          <span id="ws-dot" class="h-2 w-2 rounded-full bg-slate-500"></span>
+          <span id="ws-label">Disconnected</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="relative z-10 mx-auto max-w-6xl px-6 py-8">
+    <!-- MODE SELECTION / SETUP VIEW -->
+    <section id="setup-view" class="mx-auto max-w-4xl">
+      <div class="mb-8 text-center">
+        <span class="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+          Live Arena
+        </span>
+        <h2 class="mt-3 text-3xl font-bold tracking-tight text-white">Start a Checkers Match</h2>
+        <p class="mt-2 text-sm text-slate-400">
+          Challenge the Minimax Alpha-Beta Bot solo or create a private WebSocket room to play with a friend.
+        </p>
+      </div>
+
+      <div class="grid gap-6 md:grid-cols-2">
+        <!-- Play vs. Bot Card -->
+        <div class="flex flex-col justify-between rounded-2xl border border-slate-800 bg-surface-900/85 p-7 shadow-xl">
+          <div>
+            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+              <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <h3 class="mt-4 text-xl font-semibold text-white">Play vs. Bot</h3>
+            <p class="mt-1 text-xs leading-relaxed text-slate-400">
+              Test your tactics against an AI powered by Minimax search with Alpha-Beta pruning. You play Red (first move).
+            </p>
+
+            <div class="mt-6">
+              <p class="mb-2.5 text-xs font-medium uppercase tracking-wider text-slate-400">Bot Difficulty</p>
+              <div class="grid grid-cols-3 gap-2" id="difficulty-group">
+                <button
+                  type="button"
+                  data-difficulty="easy"
+                  class="diff-btn rounded-xl border border-slate-700 bg-surface-950 px-3 py-2.5 text-xs font-semibold text-slate-300 transition hover:border-emerald-500/50"
+                >
+                  Easy
+                  <span class="mt-0.5 block text-[10px] font-normal text-slate-500">Depth 2</span>
+                </button>
+                <button
+                  type="button"
+                  data-difficulty="medium"
+                  class="diff-btn rounded-xl border border-emerald-500 bg-emerald-500/15 px-3 py-2.5 text-xs font-semibold text-emerald-300 transition"
+                >
+                  Medium
+                  <span class="mt-0.5 block text-[10px] font-normal text-emerald-400/80">Depth 4</span>
+                </button>
+                <button
+                  type="button"
+                  data-difficulty="hard"
+                  class="diff-btn rounded-xl border border-slate-700 bg-surface-950 px-3 py-2.5 text-xs font-semibold text-slate-300 transition hover:border-emerald-500/50"
+                >
+                  Hard
+                  <span class="mt-0.5 block text-[10px] font-normal text-slate-500">Depth 6</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button
+            id="start-bot-btn"
+            type="button"
+            class="mt-7 w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500 active:scale-[0.99]"
+          >
+            Start Bot Match
+          </button>
+        </div>
+
+        <!-- Play with Friend Card -->
+        <div class="flex flex-col justify-between rounded-2xl border border-slate-800 bg-surface-900/85 p-7 shadow-xl">
+          <div>
+            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400">
+              <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </div>
+            <h3 class="mt-4 text-xl font-semibold text-white">Play with Friend</h3>
+            <p class="mt-1 text-xs leading-relaxed text-slate-400">
+              Host a private room and share the 6-character code, or enter a friend's code to join immediately.
+            </p>
+
+            <button
+              id="create-room-btn"
+              type="button"
+              class="mt-6 w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 active:scale-[0.99]"
+            >
+              Create Private Room
+            </button>
+
+            <div class="my-5 flex items-center gap-3">
+              <div class="h-px flex-1 bg-slate-800"></div>
+              <span class="text-[11px] uppercase tracking-wider text-slate-500">or join code</span>
+              <div class="h-px flex-1 bg-slate-800"></div>
+            </div>
+
+            <form id="join-room-form" class="flex gap-2.5">
+              <input
+                id="join-code-input"
+                type="text"
+                maxlength="6"
+                placeholder="A7K9P2"
+                class="w-full rounded-xl border border-slate-700 bg-surface-950 px-4 py-2.5 text-center font-mono text-sm uppercase tracking-[0.25em] text-white placeholder-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              />
+              <button
+                type="submit"
+                class="shrink-0 rounded-xl border border-slate-700 bg-surface-800 px-4 py-2.5 text-sm font-semibold text-slate-100 transition hover:border-slate-600 hover:bg-surface-700"
+              >
+                Join
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACTIVE GAME ARENA VIEW -->
+    <section id="game-view" class="hidden">
+      <div class="grid gap-8 lg:grid-cols-12 lg:items-start">
+        <!-- Board Column -->
+        <div class="lg:col-span-7">
+          <!-- Top Opponent Strip -->
+          <div
+            id="top-player-card"
+            class="mb-3 flex items-center justify-between rounded-2xl border border-slate-800 bg-surface-900/90 px-4 py-3 transition"
+          >
+            <div class="flex items-center gap-3">
+              <span id="top-piece-swatch" class="h-5 w-5 rounded-full border-2 border-slate-500 bg-slate-900"></span>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span id="top-player-name" class="text-sm font-semibold text-white">Waiting...</span>
+                  <span id="top-player-tag" class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">BLACK</span>
+                </div>
+                <p id="top-player-status" class="text-[11px] text-slate-400">Waiting for opponent</p>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="text-[11px] text-slate-400">Captured</span>
+              <p id="top-captured" class="text-sm font-bold text-white">0</p>
+            </div>
+          </div>
+
+          <!-- 8x8 Board Container -->
+          <div class="relative rounded-2xl border border-slate-800 bg-surface-900 p-3 shadow-2xl sm:p-4">
+            <div
+              id="checkers-board"
+              class="grid aspect-square w-full grid-cols-8 grid-rows-8 overflow-hidden rounded-xl border border-slate-700 shadow-inner select-none"
+            >
+              <!-- 64 squares rendered dynamically -->
+            </div>
+
+            <!-- Game Over Overlay Banner -->
+            <div
+              id="game-over-banner"
+              class="hidden absolute inset-4 z-20 flex-col items-center justify-center rounded-xl bg-surface-950/85 p-6 text-center backdrop-blur-sm"
+            >
+              <span id="winner-badge" class="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
+                Match Complete
+              </span>
+              <h3 id="winner-title" class="mt-3 text-2xl font-bold text-white">Red Wins!</h3>
+              <p id="winner-reason" class="mt-1 text-sm text-slate-300"></p>
+              <div class="mt-6 flex flex-wrap justify-center gap-3">
+                <button
+                  id="overlay-restart-btn"
+                  type="button"
+                  class="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                >
+                  Play Again
+                </button>
+                <a
+                  href="/"
+                  class="rounded-xl border border-slate-700 bg-surface-800 px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-surface-700"
+                >
+                  Back to Lobby
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Local Player Strip -->
+          <div
+            id="bottom-player-card"
+            class="mt-3 flex items-center justify-between rounded-2xl border border-slate-800 bg-surface-900/90 px-4 py-3 transition"
+          >
+            <div class="flex items-center gap-3">
+              <span id="bottom-piece-swatch" class="h-5 w-5 rounded-full border-2 border-rose-300 bg-rose-600"></span>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span id="bottom-player-name" class="text-sm font-semibold text-white">You</span>
+                  <span id="bottom-player-tag" class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">RED (YOU)</span>
+                </div>
+                <p id="bottom-player-status" class="text-[11px] text-slate-400">Connected</p>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="text-[11px] text-slate-400">Captured</span>
+              <p id="bottom-captured" class="text-sm font-bold text-white">0</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Side Panel -->
+        <aside class="space-y-5 lg:col-span-5">
+          <!-- Turn & Room Card -->
+          <div class="rounded-2xl border border-slate-800 bg-surface-900/90 p-6 shadow-xl">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <span class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Room Code</span>
+                <div class="mt-0.5 flex items-center gap-2">
+                  <span id="room-code-display" class="font-mono text-2xl font-bold tracking-[0.2em] text-white">------</span>
+                  <button
+                    id="copy-code-btn"
+                    type="button"
+                    class="rounded-lg border border-slate-700 bg-surface-800 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:bg-surface-700 hover:text-white"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+              <span id="mode-pill" class="rounded-full border border-slate-700 bg-surface-950 px-3 py-1 text-xs font-medium text-slate-300">
+                Mode
+              </span>
+            </div>
+
+            <div id="invite-link-row" class="mt-3 hidden">
+              <button
+                id="copy-link-btn"
+                type="button"
+                class="w-full rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-medium text-indigo-300 transition hover:bg-indigo-500/20"
+              >
+                Copy Shareable Invite Link
+              </button>
+            </div>
+
+            <!-- Turn Status Box -->
+            <div id="turn-banner" class="mt-5 rounded-xl border border-slate-800 bg-surface-950/90 p-4">
+              <p id="turn-headline" class="text-base font-semibold text-white">Connecting...</p>
+              <p id="turn-subtext" class="mt-1 text-xs text-slate-400">Synchronizing live state with Redis.</p>
+            </div>
+
+            <!-- Controls -->
+            <div class="mt-5 grid grid-cols-2 gap-3">
+              <button
+                id="restart-btn"
+                type="button"
+                class="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+              >
+                Restart Match
+              </button>
+              <button
+                id="leave-room-btn"
+                type="button"
+                class="rounded-xl border border-slate-700 bg-surface-800 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-surface-700"
+              >
+                New Mode / Room
+              </button>
+            </div>
+            <a
+              href="/"
+              class="mt-2.5 block w-full rounded-xl border border-slate-800 bg-surface-950 px-4 py-2.5 text-center text-xs font-medium text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
+            >
+              Back to Game Hub Lobby
+            </a>
+          </div>
+
+          <!-- Move History Card -->
+          <div class="rounded-2xl border border-slate-800 bg-surface-900/90 p-6 shadow-xl">
+            <div class="mb-3 flex items-center justify-between">
+              <h3 class="text-sm font-semibold text-white">Move History</h3>
+              <span id="move-counter" class="text-xs text-slate-400">0 moves</span>
+            </div>
+            <div
+              id="move-history-list"
+              class="max-h-56 space-y-1.5 overflow-y-auto pr-1 text-xs text-slate-300"
+            >
+              <p class="text-slate-500">No moves played yet.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Banner -->
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-6 right-6 z-50 translate-y-4 rounded-xl border border-slate-700 bg-surface-800/95 px-4 py-3 text-sm text-slate-100 opacity-0 shadow-2xl backdrop-blur transition-all duration-200"
+    role="status"
+    aria-live="polite"
+  ></div>
+
+  <script>
+    const state = {
+      playerId: null,
+      myColor: 'red',
+      roomCode: null,
+      room: null,
+      ws: null,
+      pingInterval: null,
+      reconnectTimer: null,
+      selectedDifficulty: 'medium',
+      selectedSquare: null, // [r, c]
+      intentionalClose: false,
+    };
+
+    const CROWN_SVG = `
+      <svg class="h-4 w-4 sm:h-5 sm:w-5 text-amber-300 drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm0 2h14v2H5v-2z"/>
+      </svg>
+    `;
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-4');
+      }, 3200);
+    }
+
+    function getOrCreatePlayerId() {
+      let pid = sessionStorage.getItem('gamehub_player_id');
+      if (!pid) {
+        pid = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
+        sessionStorage.setItem('gamehub_player_id', pid);
+      }
+      return pid;
+    }
+
+    function getPlayerName() {
+      const input = document.getElementById('player-name');
+      return input.value.trim() || 'Guest_01';
+    }
+
+    function initPlayerInput() {
+      const input = document.getElementById('player-name');
+      const saved = localStorage.getItem('gamehub_player_name');
+      if (saved) input.value = saved;
+      input.addEventListener('change', () => {
+        const cleaned = input.value.trim();
+        if (cleaned) {
+          localStorage.setItem('gamehub_player_name', cleaned);
+          showToast(`Player name updated to "${cleaned}"`);
+        }
+      });
+    }
+
+    function setWsStatus(status, text) {
+      const badge = document.getElementById('ws-badge');
+      const dot = document.getElementById('ws-dot');
+      const label = document.getElementById('ws-label');
+      badge.classList.remove('hidden');
+      badge.classList.add('flex');
+
+      if (status === 'connected') {
+        dot.className = 'h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]';
+      } else if (status === 'connecting') {
+        dot.className = 'h-2 w-2 rounded-full bg-amber-400 animate-pulse';
+      } else {
+        dot.className = 'h-2 w-2 rounded-full bg-rose-500';
+      }
+      label.textContent = text;
+    }
+
+    function showSetupView() {
+      document.getElementById('setup-view').classList.remove('hidden');
+      document.getElementById('game-view').classList.add('hidden');
+      document.getElementById('ws-badge').classList.add('hidden');
+    }
+
+    function showGameView() {
+      document.getElementById('setup-view').classList.add('hidden');
+      document.getElementById('game-view').classList.remove('hidden');
+    }
+
+    async function createRoom(mode) {
+      try {
+        const res = await fetch('/api/lobby/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            game_type: 'checkers',
+            mode,
+            player_name: getPlayerName(),
+            player_id: state.playerId,
+            difficulty: state.selectedDifficulty,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not create room');
+
+        enterRoomSession(data);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function joinRoomByCode(code) {
+      const cleanCode = code.trim().toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(cleanCode)) {
+        showToast('Enter a valid 6-character room code.');
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/lobby/rooms/${cleanCode}/join`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            player_name: getPlayerName(),
+            player_id: state.playerId,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not join room');
+
+        enterRoomSession(data);
+      } catch (err) {
+        showToast(err.message);
+        window.history.replaceState({}, '', '/checkers');
+        showSetupView();
+      }
+    }
+
+    function enterRoomSession(sessionData) {
+      state.roomCode = sessionData.room_code;
+      state.playerId = sessionData.player_id;
+      sessionStorage.setItem('gamehub_player_id', state.playerId);
+      state.myColor = sessionData.color;
+      state.room = sessionData.room;
+      state.selectedSquare = null;
+
+      window.history.replaceState({}, '', `/checkers?room=${state.roomCode}`);
+      showGameView();
+      renderRoom();
+      connectWebSocket();
+    }
+
+    function disconnectWebSocket() {
+      state.intentionalClose = true;
+      clearInterval(state.pingInterval);
+      clearTimeout(state.reconnectTimer);
+      if (state.ws) {
+        state.ws.close();
+        state.ws = null;
+      }
+    }
+
+    function connectWebSocket() {
+      disconnectWebSocket();
+      state.intentionalClose = false;
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws/checkers/${state.roomCode}?player_id=${encodeURIComponent(state.playerId)}`;
+
+      setWsStatus('connecting', 'Connecting...');
+      const ws = new WebSocket(wsUrl);
+      state.ws = ws;
+
+      ws.onopen = () => {
+        setWsStatus('connected', 'Live');
+        state.pingInterval = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping' }));
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'state_update' && msg.room) {
+          state.room = msg.room;
+          syncMyColorFromRoom();
+          renderRoom();
+        } else if (msg.type === 'error') {
+          showToast(msg.message || 'Action rejected');
+        }
+      };
+
+      ws.onclose = () => {
+        clearInterval(state.pingInterval);
+        if (!state.intentionalClose && state.roomCode) {
+          setWsStatus('disconnected', 'Reconnecting...');
+          state.reconnectTimer = setTimeout(connectWebSocket, 1500);
+        }
+      };
+
+      ws.onerror = () => {
+        setWsStatus('disconnected', 'Socket error');
+      };
+    }
+
+    function syncMyColorFromRoom() {
+      if (!state.room) return;
+      for (const color of ['red', 'black']) {
+        const seat = state.room.players?.[color];
+        if (seat && seat.id === state.playerId) {
+          state.myColor = color;
+          return;
+        }
+      }
+    }
+
+    function sendMove(fromPos, toPos) {
+      if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+        showToast('Not connected to game server yet.');
+        return;
+      }
+      state.ws.send(JSON.stringify({ type: 'move', from: fromPos, to: toPos }));
+      state.selectedSquare = null;
+    }
+
+    function sendRestart() {
+      if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+        showToast('Not connected to game server yet.');
+        return;
+      }
+      state.ws.send(JSON.stringify({ type: 'restart' }));
+      state.selectedSquare = null;
+    }
+
+    function pieceColor(piece) {
+      if (piece === 'r' || piece === 'R') return 'red';
+      if (piece === 'b' || piece === 'B') return 'black';
+      return null;
+    }
+
+    function renderPlayerCards() {
+      const room = state.room;
+      const gs = room.game_state;
+      const bottomColor = state.myColor === 'black' ? 'black' : 'red';
+      const topColor = bottomColor === 'red' ? 'black' : 'red';
+
+      const applyCard = (prefix, color, isBottom) => {
+        const seat = room.players[color];
+        const card = document.getElementById(`${prefix}-player-card`);
+        const swatch = document.getElementById(`${prefix}-piece-swatch`);
+        const nameEl = document.getElementById(`${prefix}-player-name`);
+        const tagEl = document.getElementById(`${prefix}-player-tag`);
+        const statusEl = document.getElementById(`${prefix}-player-status`);
+        const capturedEl = document.getElementById(`${prefix}-captured`);
+
+        swatch.className =
+          color === 'red'
+            ? 'h-5 w-5 rounded-full border-2 border-rose-300 bg-rose-600'
+            : 'h-5 w-5 rounded-full border-2 border-slate-400 bg-slate-800';
+
+        const isActiveTurn = room.status === 'playing' && gs.turn === color;
+        card.className = isActiveTurn
+          ? 'flex items-center justify-between rounded-2xl border border-emerald-500/70 bg-surface-900 px-4 py-3 shadow-lg shadow-emerald-500/10 transition'
+          : 'flex items-center justify-between rounded-2xl border border-slate-800 bg-surface-900/90 px-4 py-3 transition';
+
+        tagEl.textContent = `${color.toUpperCase()}${isBottom ? ' (YOU)' : ''}`;
+        capturedEl.textContent = gs.captured_count?.[color] ?? 0;
+
+        if (!seat) {
+          nameEl.textContent = 'Waiting for friend...';
+          statusEl.textContent = 'Share room code to join';
+        } else {
+          nameEl.textContent = seat.name;
+          if (seat.is_bot) {
+            statusEl.textContent = isActiveTurn ? 'Thinking...' : 'AI Opponent';
+          } else {
+            statusEl.textContent = seat.connected ? 'Online' : 'Offline';
+          }
+        }
+      };
+
+      applyCard('top', topColor, false);
+      applyCard('bottom', bottomColor, true);
+    }
+
+    function renderTurnAndInfo() {
+      const room = state.room;
+      const gs = room.game_state;
+
+      document.getElementById('room-code-display').textContent = room.room_code;
+      const modePill = document.getElementById('mode-pill');
+      const inviteRow = document.getElementById('invite-link-row');
+
+      if (room.mode === 'bot') {
+        modePill.textContent = `Bot (${(room.difficulty || 'medium').toUpperCase()})`;
+        inviteRow.classList.add('hidden');
+      } else {
+        modePill.textContent = 'Multiplayer';
+        inviteRow.classList.remove('hidden');
+      }
+
+      const headline = document.getElementById('turn-headline');
+      const subtext = document.getElementById('turn-subtext');
+      const overlay = document.getElementById('game-over-banner');
+
+      if (room.status === 'waiting') {
+        headline.textContent = 'Waiting for Opponent';
+        subtext.textContent = `Share code ${room.room_code} with your friend to begin.`;
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+      } else if (gs.winner) {
+        const isDraw = gs.winner === 'draw';
+        const winLabel = isDraw
+          ? 'Match Draw'
+          : gs.winner === state.myColor
+          ? 'You Win!'
+          : `${room.players[gs.winner]?.name || gs.winner} Wins!`;
+
+        headline.textContent = winLabel;
+        subtext.textContent = gs.win_reason || 'Match finished.';
+
+        document.getElementById('winner-badge').textContent = isDraw ? 'Draw' : 'Match Complete';
+        document.getElementById('winner-title').textContent = winLabel;
+        document.getElementById('winner-reason').textContent = gs.win_reason || '';
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+      } else {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+
+        const isMyTurn = gs.turn === state.myColor;
+        const turnOwner = room.players[gs.turn]?.name || gs.turn;
+
+        if (isMyTurn) {
+          if (gs.forced_piece) {
+            headline.textContent = 'Multi-Jump! Your Turn Continues';
+            subtext.textContent = 'You must continue capturing with the highlighted piece.';
+          } else if (gs.must_capture) {
+            headline.textContent = 'Your Turn — Capture Mandatory';
+            subtext.textContent = 'Select a glowing piece to jump an opponent piece.';
+          } else {
+            headline.textContent = 'Your Turn';
+            subtext.textContent = 'Select one of your pieces to see valid diagonal moves.';
+          }
+        } else {
+          headline.textContent =
+            room.mode === 'bot' ? 'Bot is thinking...' : `${turnOwner}'s Turn`;
+          subtext.textContent = 'Waiting for opponent move.';
+        }
+      }
+
+      // Move History
+      const historyEl = document.getElementById('move-history-list');
+      const counterEl = document.getElementById('move-counter');
+      const moves = gs.move_history || [];
+      counterEl.textContent = `${moves.length} move${moves.length === 1 ? '' : 's'}`;
+
+      if (!moves.length) {
+        historyEl.innerHTML = '<p class="text-slate-500">No moves played yet.</p>';
+      } else {
+        historyEl.innerHTML = moves
+          .slice()
+          .reverse()
+          .map((m, idx) => {
+            const moveNum = moves.length - idx;
+            const dotClass = m.player === 'red' ? 'bg-rose-500' : 'bg-slate-400';
+            return `
+              <div class="flex items-center justify-between rounded-lg bg-surface-950/70 px-3 py-1.5">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-[11px] text-slate-500">#${moveNum}</span>
+                  <span class="h-2 w-2 rounded-full ${dotClass}"></span>
+                  <span class="capitalize text-slate-300">${m.player}</span>
+                </div>
+                <span class="font-mono font-semibold text-white">${m.notation}</span>
+              </div>
+            `;
+          })
+          .join('');
+      }
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById('checkers-board');
+      const room = state.room;
+      const gs = room.game_state;
+      const board = gs.board;
+      const legalMoves = gs.legal_moves || [];
+      const isMyTurn = room.status === 'playing' && gs.turn === state.myColor && !gs.winner;
+
+      // Auto-lock selection onto forced_piece during multi-jump
+      if (isMyTurn && gs.forced_piece) {
+        state.selectedSquare = gs.forced_piece;
+      } else if (!isMyTurn) {
+        state.selectedSquare = null;
+      }
+
+      // Map legal destinations for currently selected square
+      const destMap = new Map();
+      if (isMyTurn && state.selectedSquare) {
+        const [sr, sc] = state.selectedSquare;
+        for (const m of legalMoves) {
+          if (m.from[0] === sr && m.from[1] === sc) {
+            destMap.set(`${m.to[0]},${m.to[1]}`, m);
+          }
+        }
+      }
+
+      // Track pieces that have legal moves (to show subtle readiness)
+      const movablePieces = new Set();
+      if (isMyTurn) {
+        for (const m of legalMoves) {
+          movablePieces.add(`${m.from[0]},${m.from[1]}`);
+        }
+      }
+
+      const lastMoveSquares = new Set();
+      if (gs.last_move) {
+        lastMoveSquares.add(`${gs.last_move.from[0]},${gs.last_move.from[1]}`);
+        lastMoveSquares.add(`${gs.last_move.to[0]},${gs.last_move.to[1]}`);
+      }
+
+      const flip = state.myColor === 'black';
+      const cells = [];
+
+      for (let displayR = 0; displayR < 8; displayR++) {
+        for (let displayC = 0; displayC < 8; displayC++) {
+          const r = flip ? 7 - displayR : displayR;
+          const c = flip ? 7 - displayC : displayC;
+          const isDark = (r + c) % 2 === 1;
+          const coordKey = `${r},${c}`;
+          const piece = board[r][c];
+          const isSelected =
+            state.selectedSquare &&
+            state.selectedSquare[0] === r &&
+            state.selectedSquare[1] === c;
+          const legalTarget = destMap.get(coordKey);
+          const isLastMove = lastMoveSquares.has(coordKey);
+
+          let squareBg = isDark ? 'bg-slate-800/95' : 'bg-slate-300/90';
+          if (isLastMove && isDark) {
+            squareBg = 'bg-indigo-950/90';
+          }
+
+          let squareRing = '';
+          if (isSelected) {
+            squareRing = 'ring-2 ring-inset ring-emerald-400';
+          } else if (legalTarget) {
+            squareRing = legalTarget.captured
+              ? 'ring-2 ring-inset ring-amber-400/90 bg-amber-950/40 cursor-pointer'
+              : 'ring-2 ring-inset ring-emerald-400/70 cursor-pointer';
+          }
+
+          let innerHtml = '';
+          if (piece) {
+            const pColor = pieceColor(piece);
+            const isKingPiece = piece === 'R' || piece === 'B';
+            const canMoveThis = isMyTurn && movablePieces.has(coordKey);
+
+            const pieceStyle =
+              pColor === 'red'
+                ? 'bg-gradient-to-br from-rose-500 to-rose-700 border-rose-300/80 shadow-rose-950/60'
+                : 'bg-gradient-to-br from-slate-700 to-slate-950 border-slate-400/70 shadow-black/70';
+
+            const capturePulse =
+              canMoveThis && gs.must_capture
+                ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-slate-800'
+                : canMoveThis
+                ? 'hover:scale-105 cursor-pointer'
+                : '';
+
+            innerHtml = `
+              <div class="flex h-[76%] w-[76%] items-center justify-center rounded-full border-2 shadow-lg transition-transform ${pieceStyle} ${capturePulse}">
+                <div class="flex h-[74%] w-[74%] items-center justify-center rounded-full border border-white/15">
+                  ${isKingPiece ? CROWN_SVG : ''}
+                </div>
+              </div>
+            `;
+          } else if (legalTarget) {
+            innerHtml = legalTarget.captured
+              ? `<span class="h-4 w-4 rounded-full border-2 border-amber-400 bg-amber-400/30 animate-pulse"></span>`
+              : `<span class="h-3.5 w-3.5 rounded-full bg-emerald-400/80 shadow-[0_0_10px_rgba(52,211,153,0.8)]"></span>`;
+          }
+
+          cells.push(`
+            <button
+              type="button"
+              data-r="${r}"
+              data-c="${c}"
+              class="board-cell relative flex items-center justify-center ${squareBg} ${squareRing} transition-colors focus:outline-none"
+            >
+              ${innerHtml}
+            </button>
+          `);
+        }
+      }
+
+      boardEl.innerHTML = cells.join('');
+
+      boardEl.querySelectorAll('.board-cell').forEach((cell) => {
+        cell.addEventListener('click', () => {
+          if (!isMyTurn) return;
+          const r = Number(cell.dataset.r);
+          const c = Number(cell.dataset.c);
+          const key = `${r},${c}`;
+
+          // 1. Clicking a highlighted legal destination executes move
+          if (destMap.has(key) && state.selectedSquare) {
+            sendMove(state.selectedSquare, [r, c]);
+            return;
+          }
+
+          // 2. If forced multi-jump is active, keep selection locked on forced_piece
+          if (gs.forced_piece) {
+            state.selectedSquare = gs.forced_piece;
+            renderBoard();
+            return;
+          }
+
+          // 3. Clicking one of our own pieces selects it (if it has legal moves)
+          const clickedPiece = board[r][c];
+          if (pieceColor(clickedPiece) === state.myColor) {
+            if (!movablePieces.has(key)) {
+              showToast(
+                gs.must_capture
+                  ? 'A capture is mandatory — select a glowing piece.'
+                  : 'That piece has no legal moves.'
+              );
+              return;
+            }
+            state.selectedSquare = [r, c];
+            renderBoard();
+          } else {
+            state.selectedSquare = null;
+            renderBoard();
+          }
+        });
+      });
+    }
+
+    function renderRoom() {
+      if (!state.room) return;
+      renderPlayerCards();
+      renderTurnAndInfo();
+      renderBoard();
+    }
+
+    // Difficulty selector buttons
+    document.querySelectorAll('.diff-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedDifficulty = btn.dataset.difficulty;
+        document.querySelectorAll('.diff-btn').forEach((other) => {
+          const active = other === btn;
+          other.className = active
+            ? 'diff-btn rounded-xl border border-emerald-500 bg-emerald-500/15 px-3 py-2.5 text-xs font-semibold text-emerald-300 transition'
+            : 'diff-btn rounded-xl border border-slate-700 bg-surface-950 px-3 py-2.5 text-xs font-semibold text-slate-300 transition hover:border-emerald-500/50';
+        });
+      });
+    });
+
+    document.getElementById('start-bot-btn').addEventListener('click', () => createRoom('bot'));
+    document.getElementById('create-room-btn').addEventListener('click', () => createRoom('multiplayer'));
+
+    document.getElementById('join-room-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      joinRoomByCode(document.getElementById('join-code-input').value);
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', sendRestart);
+    document.getElementById('overlay-restart-btn').addEventListener('click', sendRestart);
+
+    document.getElementById('leave-room-btn').addEventListener('click', () => {
+      disconnectWebSocket();
+      state.roomCode = null;
+      state.room = null;
+      state.selectedSquare = null;
+      window.history.replaceState({}, '', '/checkers');
+      showSetupView();
+    });
+
+    document.getElementById('copy-code-btn').addEventListener('click', async () => {
+      if (!state.roomCode) return;
+      await navigator.clipboard.writeText(state.roomCode);
+      showToast(`Copied room code ${state.roomCode}`);
+    });
+
+    document.getElementById('copy-link-btn').addEventListener('click', async () => {
+      if (!state.roomCode) return;
+      const inviteUrl = `${window.location.origin}/checkers?room=${state.roomCode}`;
+      await navigator.clipboard.writeText(inviteUrl);
+      showToast('Copied invite link!');
+    });
+
+    // Boot
+    state.playerId = getOrCreatePlayerId();
+    initPlayerInput();
+
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    const actionParam = params.get('action');
+
+    if (roomParam) {
+      joinRoomByCode(roomParam);
+    } else if (actionParam === 'create') {
+      createRoom('multiplayer');
+    } else {
+      showSetupView();
+    }
+  </script>
+</body>
+</html>

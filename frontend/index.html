@@ -77,9 +77,9 @@
     <!-- Hero + Quick Join Section -->
     <section class="mb-10 grid gap-6 lg:grid-cols-3">
       <div class="rounded-2xl border border-slate-800/90 bg-surface-900/80 p-7 shadow-xl lg:col-span-2">
-        <div class="mb-3 inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-300">
-          <span class="h-1.5 w-1.5 rounded-full bg-indigo-400"></span>
-          Step 1 Foundation Active
+        <div class="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+          Checkers Live &bull; WebSocket Rooms Ready
         </div>
         <h2 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">
           Choose your table. Play live or challenge the bot.
@@ -119,7 +119,7 @@
           </form>
         </div>
         <p class="mt-4 text-[11px] text-slate-500">
-          WebSocket room routing will be activated in the next build step.
+          Enter any active 6-character code to jump directly into the game room.
         </p>
       </div>
     </section>
@@ -257,7 +257,7 @@
             ? `${game.min_players} Players`
             : `${game.min_players}-${game.max_players} Players`;
 
-        const statusText = game.status === 'available' ? 'Live' : 'Step 1 Preview';
+        const statusText = game.status === 'available' ? 'Playable Now' : 'Coming Soon';
 
         return `
           <article class="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-surface-900/80 p-6 shadow-xl transition ${theme.ring}">
@@ -284,7 +284,9 @@
               <div class="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
+                  data-game-id="${game.id}"
                   data-game="${game.name}"
+                  data-status="${game.status}"
                   data-mode="multiplayer"
                   class="game-action-btn rounded-xl px-3 py-2 text-xs font-semibold text-white transition ${theme.button}"
                 >
@@ -292,7 +294,9 @@
                 </button>
                 <button
                   type="button"
+                  data-game-id="${game.id}"
                   data-game="${game.name}"
+                  data-status="${game.status}"
                   data-mode="bot"
                   class="game-action-btn rounded-xl border border-slate-700 bg-surface-800 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-surface-700"
                 >
@@ -306,9 +310,22 @@
 
       document.querySelectorAll('.game-action-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
+          const gameId = btn.dataset.gameId;
           const gameName = btn.dataset.game;
-          const mode = btn.dataset.mode === 'bot' ? 'Single Player vs. Bot' : 'Online Multiplayer Room';
-          showToast(`${getPlayerName()}: Selected ${gameName} (${mode}) — arriving in upcoming steps!`);
+          const isAvailable = btn.dataset.status === 'available';
+
+          if (!isAvailable) {
+            showToast(`${gameName} is coming in an upcoming step!`);
+            return;
+          }
+
+          if (gameId === 'checkers') {
+            if (btn.dataset.mode === 'multiplayer') {
+              window.location.href = '/checkers?action=create';
+            } else {
+              window.location.href = '/checkers';
+            }
+          }
         });
       });
     }
@@ -329,7 +346,7 @@
       showToast('Refreshed PostgreSQL and Redis health status.');
     });
 
-    document.getElementById('join-room-form').addEventListener('submit', (event) => {
+    document.getElementById('join-room-form').addEventListener('submit', async (event) => {
       event.preventDefault();
       const input = document.getElementById('room-code-input');
       const code = input.value.trim().toUpperCase();
@@ -338,7 +355,18 @@
         input.focus();
         return;
       }
-      showToast(`${getPlayerName()} joining room ${code} — WebSocket rooms come in the next step!`);
+
+      try {
+        const res = await fetch(`/api/lobby/rooms/${code}`);
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || 'Room not found or expired.');
+          return;
+        }
+        window.location.href = `/${data.game_type}?room=${data.room_code}`;
+      } catch (_err) {
+        showToast('Could not reach the game server.');
+      }
     });
 
     initPlayerName();
