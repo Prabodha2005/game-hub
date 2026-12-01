@@ -198,7 +198,7 @@
         </span>
       </div>
 
-      <div id="games-grid" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      <div id="games-grid" class="grid gap-5 md:grid-cols-2">
         <!-- Populated dynamically from /api/lobby/games -->
       </div>
     </section>
@@ -222,6 +222,7 @@
             <button type="button" data-filter="checkers" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Checkers</button>
             <button type="button" data-filter="chess" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Chess</button>
             <button type="button" data-filter="poker" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Poker</button>
+            <button type="button" data-filter="omi" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Omi</button>
           </div>
 
           <button
@@ -341,12 +342,27 @@
           </g>
         </svg>
       `,
+      omi: `
+        <svg class="h-7 w-7" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <!-- Trump emblem & fanned trick cards -->
+          <g transform="rotate(-12 15 19)">
+            <rect x="7.5" y="8" width="13" height="18.5" rx="2.2" class="fill-[#F5F4F0] stroke-[#3D6B4F] dark:fill-[#0F1115] dark:stroke-[#6FA883]" stroke-width="1.5"/>
+            <path d="M14 14.5s-2.8-1.8-2.8-3.7a1.55 1.55 0 012.8-.9 1.55 1.55 0 012.8.9c0 1.9-2.8 3.7-2.8 3.7z" class="fill-[#A84438]"/>
+          </g>
+          <g transform="rotate(10 22 18)">
+            <rect x="15" y="7.5" width="13.5" height="19" rx="2.2" class="fill-[#FFFFFF] stroke-[#7A6338] dark:fill-[#161920] dark:stroke-[#C88E32]" stroke-width="1.6"/>
+            <path d="M21.8 13.5l2.8 3.5-2.8 3.5-2.8-3.5 2.8-3.5z" class="fill-[#C88E32]"/>
+            <text x="17" y="23.5" font-family="JetBrains Mono, monospace" font-size="5" font-weight="700" class="fill-[#3D6B4F] dark:fill-[#6FA883]">10</text>
+          </g>
+        </svg>
+      `,
     };
 
     const CREATE_BUTTON_STYLES = {
       checkers: 'bg-[#3D6B4F] text-[#F5F4F0] hover:bg-[#335A42]',
       chess: 'bg-[#3A4659] text-[#F5F4F0] hover:bg-[#303A4A]',
       poker: 'bg-[#C88E32] text-[#0F1115] hover:bg-[#B47E28]',
+      omi: 'bg-[#3D6B4F] text-[#F5F4F0] hover:bg-[#335A42]',
     };
 
     function syncThemeIcons() {
@@ -685,7 +701,12 @@
             return;
           }
 
-          if (gameId === 'checkers' || gameId === 'chess' || gameId === 'poker') {
+          if (
+            gameId === 'checkers' ||
+            gameId === 'chess' ||
+            gameId === 'poker' ||
+            gameId === 'omi'
+          ) {
             if (btn.dataset.mode === 'multiplayer') {
               window.location.href = `/${gameId}?action=create`;
             } else {

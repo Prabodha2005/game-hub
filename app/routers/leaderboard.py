@@ -18,8 +18,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["Leaderboard"])
 
-GameFilter = Literal["all", "checkers", "chess", "poker"]
-GameType = Literal["checkers", "chess", "poker"]
+GameFilter = Literal["all", "checkers", "chess", "poker", "omi"]
+GameType = Literal["checkers", "chess", "poker", "omi"]
 MatchMode = Literal["multiplayer", "bot"]
 MatchResult = Literal["win", "loss", "draw"]
 
@@ -251,6 +251,32 @@ async def record_completed_room_match(room: dict[str, Any]) -> bool:
             records.append(
                 MatchHistory(
                     game_type="poker",
+                    mode=mode,
+                    player_name=(p.get("name") or "Guest")[:64],
+                    opponent_name=opponent_name,
+                    result=result,
+                )
+            )
+
+    elif game_type == "omi":
+        winner_team = gs.get("winner")
+        if winner_team not in ("A", "B"):
+            return False
+        table_players = gs.get("players", [])
+        for p in table_players:
+            if p.get("is_bot"):
+                continue
+            my_team = p.get("team")
+            opp_names = [
+                other.get("name", "Opponent")
+                for other in table_players
+                if other.get("team") != my_team
+            ]
+            opponent_name = (", ".join(opp_names) if opp_names else "Opponents")[:64]
+            result = "win" if my_team == winner_team else "loss"
+            records.append(
+                MatchHistory(
+                    game_type="omi",
                     mode=mode,
                     player_name=(p.get("name") or "Guest")[:64],
                     opponent_name=opponent_name,

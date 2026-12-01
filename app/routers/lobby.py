@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/lobby", tags=["Lobby"])
 class GameCatalogItem(BaseModel):
     """Metadata describing a supported game in the Game Hub."""
 
-    id: Literal["checkers", "chess", "poker"]
+    id: Literal["checkers", "chess", "poker", "omi"]
     name: str
     subtitle: str
     description: str
@@ -103,6 +103,20 @@ GAME_CATALOG: list[GameCatalogItem] = [
         modes=["multiplayer", "bot"],
         status="available",
         accent="amber",
+    ),
+    GameCatalogItem(
+        id="omi",
+        name="Omi (4-Player)",
+        subtitle="Partnership Trick-Taking & Thurumpu",
+        description=(
+            "32-card 2v2 team trick-taking with two-phase dealing, trump selection, "
+            "Kapothi sweeps, and a race to 10 match tokens with partner AI."
+        ),
+        min_players=4,
+        max_players=4,
+        modes=["multiplayer", "bot"],
+        status="available",
+        accent="emerald",
     ),
 ]
 

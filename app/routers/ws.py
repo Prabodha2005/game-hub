@@ -15,6 +15,7 @@ from app.core.rooms import (
     room_manager,
     save_room,
     set_player_connected,
+    sync_table_players_map,
 )
 from app.games.checkers.bot import Difficulty, choose_best_move as choose_checkers_move
 from app.games.checkers.engine import (
@@ -23,6 +24,13 @@ from app.games.checkers.engine import (
 )
 from app.games.chess.bot import choose_best_move as choose_chess_move
 from app.games.chess.engine import apply_move as apply_chess_move
+from app.games.omi.bot import choose_card as choose_omi_card, choose_trump as choose_omi_trump
+from app.games.omi.engine import (
+    fill_vacant_seats_with_bots as fill_omi_bots,
+    play_card as play_omi_card,
+    select_trump as select_omi_trump,
+    start_round as start_omi_round,
+)
 from app.games.poker.bot import choose_bot_action as choose_poker_bot_action
 from app.games.poker.engine import (
     apply_action as apply_poker_action,
@@ -110,6 +118,67 @@ async def _run_poker_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
             await room_manager.broadcast_room_state(latest)
 
 
+async def _run_omi_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
+    """Execute consecutive AI bot turns in Omi (Trump selection and card plays)."""
+    for _ in range(36):
+        async with lock:
+            room = await get_room("omi", room_code)
+            if not room:
+                return
+            gs = room["game_state"]
+            phase = gs.get("phase")
+            if phase not in ("trump_selection", "playing"):
+                return
+            turn_seat = gs.get("turn_seat")
+            turn_player = next(
+                (p for p in gs["players"] if p["seat"] == turn_seat), None
+            )
+            if not turn_player or not turn_player.get("is_bot"):
+                return
+            expected_round = gs.get("round_number", 0)
+            expected_trick = gs.get("trick_number", 0)
+            expected_phase = phase
+            expected_turn_seat = turn_seat
+
+        await asyncio.sleep(0.55)
+
+        async with lock:
+            latest = await get_room("omi", room_code)
+            if not latest:
+                return
+            lgs = latest["game_state"]
+            if (
+                lgs.get("phase") != expected_phase
+                or lgs.get("round_number", 0) != expected_round
+                or lgs.get("trick_number", 0) != expected_trick
+                or lgs.get("turn_seat") != expected_turn_seat
+            ):
+                return
+
+            bot_player = next(
+                (p for p in lgs["players"] if p["seat"] == expected_turn_seat), None
+            )
+            if not bot_player or not bot_player.get("is_bot"):
+                return
+
+            if expected_phase == "trump_selection":
+                suit_choice = choose_omi_trump(bot_player["hand"])
+                next_state = select_omi_trump(lgs, bot_player["id"], suit_choice)
+            else:
+                card_choice = choose_omi_card(lgs, bot_player)
+                next_state = play_omi_card(lgs, bot_player["id"], card_choice)
+
+            latest["game_state"] = next_state
+            if next_state["phase"] == "match_over":
+                latest["status"] = "finished"
+                await _record_match_if_finished(latest)
+            elif next_state["phase"] in ("trump_selection", "playing"):
+                latest["status"] = "playing"
+
+            await save_room(latest)
+            await room_manager.broadcast_room_state(latest)
+
+
 @router.websocket("/ws/{game_type}/{room_code}")
 async def game_room_ws(
     websocket: WebSocket,
@@ -136,7 +205,7 @@ async def game_room_ws(
 
     lock = _get_room_lock(game_type, code)
 
-    # If a Poker bot match just opened and a bot is first to act, kick off bot loop
+    # If a Poker/Omi match just opened and a bot is first to act, kick off bot loop
     if game_type == "poker" and updated_room:
         gs = updated_room["game_state"]
         if gs.get("phase") in ("preflop", "flop", "turn", "river"):
@@ -145,6 +214,14 @@ async def game_room_ws(
             )
             if turn_player and turn_player.get("is_bot"):
                 asyncio.create_task(_run_poker_bot_turns(code, lock))
+    elif game_type == "omi" and updated_room:
+        gs = updated_room["game_state"]
+        if gs.get("phase") in ("trump_selection", "playing"):
+            turn_player = next(
+                (p for p in gs["players"] if p["seat"] == gs.get("turn_seat")), None
+            )
+            if turn_player and turn_player.get("is_bot"):
+                asyncio.create_task(_run_omi_bot_turns(code, lock))
 
     try:
         while True:
@@ -157,6 +234,7 @@ async def game_room_ws(
 
             if msg_type == "restart":
                 run_poker_bots = False
+                run_omi_bots = False
                 async with lock:
                     current_room = await get_room(game_type, code)
                     if current_room is None:
@@ -177,9 +255,146 @@ async def game_room_ws(
                         await room_manager.broadcast_room_state(restarted)
                         if game_type == "poker":
                             run_poker_bots = True
+                        elif game_type == "omi":
+                            run_omi_bots = True
 
                 if run_poker_bots:
                     await _run_poker_bot_turns(code, lock)
+                elif run_omi_bots:
+                    await _run_omi_bot_turns(code, lock)
+                continue
+
+            if game_type == "omi" and msg_type == "fill_bots":
+                run_omi_bots = False
+                async with lock:
+                    current_room = await get_room("omi", code)
+                    if current_room is None:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": "Room not found."}
+                        )
+                        continue
+                    if find_player_color(current_room, player_id) is None:
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "You are not seated at this table."},
+                        )
+                        continue
+                    diff = current_room.get("difficulty") or "medium"
+                    next_ogs = fill_omi_bots(current_room["game_state"], difficulty=diff)
+                    current_room["game_state"] = next_ogs
+                    current_room["players"] = sync_table_players_map(next_ogs)
+                    if next_ogs["phase"] != "waiting":
+                        current_room["status"] = "playing"
+                    await save_room(current_room)
+                    await room_manager.broadcast_room_state(current_room)
+                    run_omi_bots = True
+
+                if run_omi_bots:
+                    await _run_omi_bot_turns(code, lock)
+                continue
+
+            if game_type == "omi" and msg_type == "select_trump":
+                run_omi_bots = False
+                async with lock:
+                    current_room = await get_room("omi", code)
+                    if current_room is None:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": "Room not found."}
+                        )
+                        continue
+                    if not player_id or find_player_color(current_room, player_id) is None:
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "You are not seated at this table."},
+                        )
+                        continue
+                    try:
+                        suit_name = str(payload.get("suit") or "")
+                        next_ogs = select_omi_trump(
+                            current_room["game_state"], player_id, suit_name
+                        )
+                    except ValueError as exc:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": str(exc)}
+                        )
+                        continue
+                    current_room["game_state"] = next_ogs
+                    await save_room(current_room)
+                    await room_manager.broadcast_room_state(current_room)
+                    run_omi_bots = True
+
+                if run_omi_bots:
+                    await _run_omi_bot_turns(code, lock)
+                continue
+
+            if game_type == "omi" and msg_type == "next_round":
+                run_omi_bots = False
+                async with lock:
+                    current_room = await get_room("omi", code)
+                    if current_room is None:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": "Room not found."}
+                        )
+                        continue
+                    if find_player_color(current_room, player_id) is None:
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "You are not seated at this table."},
+                        )
+                        continue
+                    ogs = current_room["game_state"]
+                    if ogs.get("phase") != "round_over":
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "Current round has not ended yet."},
+                        )
+                        continue
+                    next_ogs = start_omi_round(ogs)
+                    current_room["game_state"] = next_ogs
+                    current_room["status"] = "playing"
+                    await save_room(current_room)
+                    await room_manager.broadcast_room_state(current_room)
+                    run_omi_bots = True
+
+                if run_omi_bots:
+                    await _run_omi_bot_turns(code, lock)
+                continue
+
+            if game_type == "omi" and msg_type in ("play_card", "move"):
+                run_omi_bots = False
+                async with lock:
+                    current_room = await get_room("omi", code)
+                    if current_room is None:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": "Room not found."}
+                        )
+                        continue
+                    if not player_id or find_player_color(current_room, player_id) is None:
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "You are not seated at this table."},
+                        )
+                        continue
+                    try:
+                        card_code = str(payload.get("card") or "")
+                        next_ogs = play_omi_card(
+                            current_room["game_state"], player_id, card_code
+                        )
+                    except ValueError as exc:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": str(exc)}
+                        )
+                        continue
+                    current_room["game_state"] = next_ogs
+                    if next_ogs["phase"] == "match_over":
+                        current_room["status"] = "finished"
+                        await _record_match_if_finished(current_room)
+                    await save_room(current_room)
+                    await room_manager.broadcast_room_state(current_room)
+                    run_omi_bots = True
+
+                if run_omi_bots:
+                    await _run_omi_bot_turns(code, lock)
                 continue
 
             if game_type == "poker" and msg_type in ("start_hand", "deal_next"):

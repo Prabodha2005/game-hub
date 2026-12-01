@@ -26,6 +26,7 @@ FRONTEND_INDEX = FRONTEND_DIR / "index.html"
 FRONTEND_CHECKERS = FRONTEND_DIR / "checkers.html"
 FRONTEND_CHESS = FRONTEND_DIR / "chess.html"
 FRONTEND_POKER = FRONTEND_DIR / "poker.html"
+FRONTEND_OMI = FRONTEND_DIR / "omi.html"
 
 
 @asynccontextmanager
@@ -85,3 +86,10 @@ async def serve_chess() -> FileResponse:
 async def serve_poker() -> FileResponse:
     """Serve the Texas Hold'em Poker game page."""
     return FileResponse(FRONTEND_POKER)
+
+
+@app.get("/omi", include_in_schema=False)
+@app.get("/omi.html", include_in_schema=False)
+async def serve_omi() -> FileResponse:
+    """Serve the Omi 4-player trick-taking game page."""
+    return FileResponse(FRONTEND_OMI)
