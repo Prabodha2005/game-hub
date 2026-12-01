@@ -293,6 +293,7 @@ async def restart_room_game(game_type: str, room_code: str) -> dict[str, Any] | 
     if game_type == "poker":
         room["game_state"] = reset_poker_match(room["game_state"])
         room["players"] = _sync_poker_players_map(room["game_state"])
+        room["match_recorded"] = False
         room["status"] = (
             "playing"
             if room["game_state"]["phase"] in ("preflop", "flop", "turn", "river")
@@ -305,6 +306,7 @@ async def restart_room_game(game_type: str, room_code: str) -> dict[str, Any] | 
         raise ValueError(f"Unsupported game type: {game_type}")
 
     room["game_state"] = GAME_STATE_FACTORIES[game_type]()
+    room["match_recorded"] = False
     players = room["players"]
     seats = GAME_SEATS.get(game_type, ("red", "black"))
     both_ready = all(players.get(seat) is not None for seat in seats)

@@ -11,9 +11,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
-from app.core.database import close_db
+from app.core.database import close_db, init_db
 from app.core.redis_client import close_redis, init_redis
-from app.routers import health, lobby, ws
+from app.routers import health, leaderboard, lobby, ws
 
 logging.basicConfig(
     level=logging.DEBUG if settings.DEBUG else logging.INFO,
@@ -32,6 +32,7 @@ FRONTEND_POKER = FRONTEND_DIR / "poker.html"
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     """Manage startup and graceful shutdown of shared infrastructure clients."""
     init_redis()
+    await init_db()
     yield
     await close_redis()
     await close_db()
@@ -54,6 +55,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(lobby.router)
+app.include_router(leaderboard.router)
 app.include_router(ws.router)
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR / "static"), name="static")
 

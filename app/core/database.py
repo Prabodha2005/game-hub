@@ -58,6 +58,14 @@ async def check_postgres_health() -> dict[str, Any]:
         return {"status": "down", "detail": str(exc)}
 
 
+async def init_db() -> None:
+    """Create database tables on startup if they do not exist yet."""
+    import app.models  # noqa: F401 — ensure ORM models are registered on Base.metadata
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+
 async def close_db() -> None:
     """Dispose the async database engine on application shutdown."""
     await engine.dispose()

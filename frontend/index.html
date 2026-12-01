@@ -202,6 +202,96 @@
         <!-- Populated dynamically from /api/lobby/games -->
       </div>
     </section>
+
+    <!-- Club Standings & Recent Matches -->
+    <section class="mt-12">
+      <div class="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-[#E2DFD5] pb-3.5 dark:border-[#262B36]">
+        <div>
+          <h3 class="font-display text-lg font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+            Club Standings &amp; Recent Matches
+          </h3>
+          <p class="text-xs text-[#52525B] dark:text-[#9CA3AF]">
+            Persistent player rankings and match ledger stored in PostgreSQL
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Filter Tabs -->
+          <div class="flex items-center rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] p-1 dark:border-[#262B36] dark:bg-[#161920]" id="lb-filter-tabs">
+            <button type="button" data-filter="all" class="lb-tab rounded-md bg-[#C88E32]/15 px-3 py-1 font-mono text-[11px] font-semibold text-[#7A6338] dark:text-[#C88E32] transition">All Games</button>
+            <button type="button" data-filter="checkers" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Checkers</button>
+            <button type="button" data-filter="chess" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Chess</button>
+            <button type="button" data-filter="poker" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Poker</button>
+          </div>
+
+          <button
+            id="lb-refresh-btn"
+            type="button"
+            title="Refresh standings"
+            class="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] text-[#52525B] transition hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+          >
+            <i data-lucide="refresh-cw" class="h-3.5 w-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <!-- Top Players Table -->
+        <div class="overflow-hidden rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] dark:border-[#262B36] dark:bg-[#161920] lg:col-span-7 transition-colors duration-200">
+          <div class="flex items-center justify-between border-b border-[#E2DFD5] px-5 py-3.5 dark:border-[#262B36]">
+            <div class="flex items-center gap-2">
+              <i data-lucide="trophy" class="h-4 w-4 text-[#7A6338] dark:text-[#C88E32]"></i>
+              <h4 class="font-display text-sm font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+                Leaderboard
+              </h4>
+            </div>
+            <span id="lb-total-players" class="font-mono text-[11px] text-[#71717A] dark:text-[#6B7280]">
+              --
+            </span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="border-b border-[#E2DFD5] bg-[#F5F4F0]/70 font-mono text-[10px] uppercase tracking-wider text-[#71717A] dark:border-[#262B36] dark:bg-[#0F1115]/60 dark:text-[#6B7280]">
+                  <th class="px-5 py-2.5">#</th>
+                  <th class="px-4 py-2.5">Player</th>
+                  <th class="px-4 py-2.5">W / L / D</th>
+                  <th class="px-4 py-2.5 text-right">Matches</th>
+                  <th class="px-5 py-2.5 text-right">Win Rate</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboard-body" class="divide-y divide-[#E2DFD5] dark:divide-[#262B36]">
+                <tr>
+                  <td colspan="5" class="px-5 py-8 text-center text-xs text-[#71717A] dark:text-[#6B7280]">
+                    Loading standings...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 10 Most Recent Matches -->
+        <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] dark:border-[#262B36] dark:bg-[#161920] lg:col-span-5 transition-colors duration-200">
+          <div class="flex items-center justify-between border-b border-[#E2DFD5] px-5 py-3.5 dark:border-[#262B36]">
+            <div class="flex items-center gap-2">
+              <i data-lucide="history" class="h-4 w-4 text-[#7A6338] dark:text-[#C88E32]"></i>
+              <h4 class="font-display text-sm font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+                Recent Matches
+              </h4>
+            </div>
+            <span class="font-mono text-[11px] text-[#71717A] dark:text-[#6B7280]">Latest 10</span>
+          </div>
+
+          <div id="recent-matches-list" class="divide-y divide-[#E2DFD5] dark:divide-[#262B36]">
+            <p class="px-5 py-8 text-center text-xs text-[#71717A] dark:text-[#6B7280]">
+              Loading recent matches...
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Toast Notification -->
@@ -291,6 +381,158 @@
       }, 3200);
     }
 
+    function getCurrentPlayerName() {
+      const input = document.getElementById('player-name');
+      return (input?.value || '').trim() || 'Guest_01';
+    }
+
+    function escapeHtml(text) {
+      return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatRelativeTime(isoString) {
+      const ts = new Date(isoString).getTime();
+      if (Number.isNaN(ts)) return '';
+      const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+      if (diffSec < 60) return 'Just now';
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+      return `${Math.floor(diffSec / 86400)}d ago`;
+    }
+
+    let activeLeaderboardFilter = 'all';
+    let lastLeaderboardPayload = null;
+
+    function renderLeaderboardData(data) {
+      lastLeaderboardPayload = data;
+      const body = document.getElementById('leaderboard-body');
+      const totalLabel = document.getElementById('lb-total-players');
+      const recentList = document.getElementById('recent-matches-list');
+      const myName = getCurrentPlayerName().toLowerCase();
+
+      const entries = data.leaderboard || [];
+      totalLabel.textContent = `${entries.length} player${entries.length === 1 ? '' : 's'}`;
+
+      if (!entries.length) {
+        body.innerHTML = `
+          <tr>
+            <td colspan="5" class="px-5 py-8 text-center text-xs text-[#71717A] dark:text-[#6B7280]">
+              No completed matches yet. Finish a game to appear in the standings.
+            </td>
+          </tr>
+        `;
+      } else {
+        body.innerHTML = entries
+          .map((row) => {
+            const isMe = row.player_name.toLowerCase() === myName;
+            const rowBg = isMe
+              ? 'bg-[#C88E32]/10 dark:bg-[#C88E32]/10'
+              : 'hover:bg-[#F5F4F0]/60 dark:hover:bg-[#0F1115]/50';
+            const rankBadge =
+              row.rank <= 3
+                ? 'border-[#7A6338]/60 bg-[#C88E32]/15 text-[#7A6338] dark:text-[#C88E32]'
+                : 'border-[#E2DFD5] bg-[#F5F4F0] text-[#71717A] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]';
+
+            return `
+              <tr class="${rowBg} transition-colors">
+                <td class="px-5 py-3">
+                  <span class="inline-flex h-5 w-5 items-center justify-center rounded border font-mono text-[10px] font-semibold ${rankBadge}">
+                    ${row.rank}
+                  </span>
+                </td>
+                <td class="px-4 py-3">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-[#18181B] dark:text-[#F3F4F6]">${escapeHtml(row.player_name)}</span>
+                    ${isMe ? '<span class="rounded border border-[#7A6338]/60 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#7A6338] dark:text-[#C88E32]">YOU</span>' : ''}
+                  </div>
+                </td>
+                <td class="px-4 py-3 font-mono text-[11px] text-[#52525B] dark:text-[#9CA3AF]">
+                  <span class="font-semibold text-[#3D6B4F] dark:text-[#6FA883]">${row.wins}</span>
+                  <span>/</span>
+                  <span class="text-[#A84438] dark:text-[#D97A6E]">${row.losses}</span>
+                  <span>/</span>
+                  <span>${row.draws}</span>
+                </td>
+                <td class="px-4 py-3 text-right font-mono text-[#52525B] dark:text-[#9CA3AF]">
+                  ${row.total_matches}
+                </td>
+                <td class="px-5 py-3 text-right font-mono font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+                  ${row.win_rate.toFixed(1)}%
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      const matches = data.recent_matches || [];
+      if (!matches.length) {
+        recentList.innerHTML = `
+          <p class="px-5 py-8 text-center text-xs text-[#71717A] dark:text-[#6B7280]">
+            No recent matches recorded for this filter.
+          </p>
+        `;
+      } else {
+        recentList.innerHTML = matches
+          .map((m) => {
+            const resStyle =
+              m.result === 'win'
+                ? 'border-[#3D6B4F]/50 bg-[#3D6B4F]/15 text-[#3D6B4F] dark:text-[#6FA883]'
+                : m.result === 'loss'
+                ? 'border-[#A84438]/50 bg-[#A84438]/15 text-[#A84438] dark:text-[#D97A6E]'
+                : 'border-[#7A6338]/50 bg-[#C88E32]/15 text-[#7A6338] dark:text-[#C88E32]';
+
+            const gameLabel = m.game_type.toUpperCase();
+            const modeLabel = m.mode === 'bot' ? 'BOT' : 'PVP';
+
+            return `
+              <div class="flex items-center justify-between gap-3 px-5 py-3 hover:bg-[#F5F4F0]/50 dark:hover:bg-[#0F1115]/40 transition-colors">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="rounded border border-[#E2DFD5] bg-[#F5F4F0] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#52525B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                      ${gameLabel}
+                    </span>
+                    <span class="font-mono text-[9px] text-[#71717A] dark:text-[#6B7280]">${modeLabel}</span>
+                    <span class="font-mono text-[10px] text-[#71717A] dark:text-[#6B7280]">&bull; ${formatRelativeTime(m.created_at)}</span>
+                  </div>
+                  <p class="mt-1 truncate text-xs text-[#18181B] dark:text-[#F3F4F6]">
+                    <span class="font-semibold">${escapeHtml(m.player_name)}</span>
+                    <span class="text-[#71717A] dark:text-[#6B7280]"> vs </span>
+                    <span>${escapeHtml(m.opponent_name)}</span>
+                  </p>
+                </div>
+                <span class="shrink-0 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${resStyle}">
+                  ${m.result}
+                </span>
+              </div>
+            `;
+          })
+          .join('');
+      }
+    }
+
+    async function loadLeaderboard() {
+      try {
+        const res = await fetch(`/api/leaderboard?game_type=${encodeURIComponent(activeLeaderboardFilter)}`);
+        if (!res.ok) throw new Error('Leaderboard request failed');
+        const data = await res.json();
+        renderLeaderboardData(data);
+      } catch (_err) {
+        document.getElementById('leaderboard-body').innerHTML = `
+          <tr>
+            <td colspan="5" class="px-5 py-8 text-center text-xs text-[#A84438]">
+              Could not load leaderboard from PostgreSQL.
+            </td>
+          </tr>
+        `;
+      }
+    }
+
     function initPlayerName() {
       const input = document.getElementById('player-name');
       const saved = localStorage.getItem('gamehub_player_name');
@@ -300,6 +542,9 @@
         if (cleaned) {
           localStorage.setItem('gamehub_player_name', cleaned);
           showToast(`Player handle saved as "${cleaned}"`);
+        }
+        if (lastLeaderboardPayload) {
+          renderLeaderboardData(lastLeaderboardPayload);
         }
       });
     }
@@ -492,6 +737,24 @@
       }
     });
 
+    document.querySelectorAll('.lb-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        activeLeaderboardFilter = tab.dataset.filter;
+        document.querySelectorAll('.lb-tab').forEach((other) => {
+          const active = other === tab;
+          other.className = active
+            ? 'lb-tab rounded-md bg-[#C88E32]/15 px-3 py-1 font-mono text-[11px] font-semibold text-[#7A6338] dark:text-[#C88E32] transition'
+            : 'lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition';
+        });
+        loadLeaderboard();
+      });
+    });
+
+    document.getElementById('lb-refresh-btn').addEventListener('click', () => {
+      loadLeaderboard();
+      showToast('Refreshed club standings.');
+    });
+
     lucide.createIcons();
     syncThemeIcons();
     SoundFX.bindToggleButton({
@@ -502,6 +765,13 @@
     initPlayerName();
     refreshHealth();
     loadGames();
+    loadLeaderboard();
+
+    setInterval(() => {
+      if (!document.hidden) {
+        loadLeaderboard();
+      }
+    }, 15000);
   </script>
 </body>
 </html>

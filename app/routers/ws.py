@@ -28,6 +28,7 @@ from app.games.poker.engine import (
     apply_action as apply_poker_action,
     start_hand as start_poker_hand,
 )
+from app.routers.leaderboard import record_completed_room_match
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,13 @@ def _get_room_lock(game_type: str, room_code: str) -> asyncio.Lock:
         lock = asyncio.Lock()
         _room_locks[key] = lock
     return lock
+
+
+async def _record_match_if_finished(room: dict[str, Any]) -> None:
+    """Persist finished game outcomes to PostgreSQL once per completed match."""
+    if room.get("status") == "finished" and not room.get("match_recorded"):
+        if await record_completed_room_match(room):
+            room["match_recorded"] = True
 
 
 async def _run_poker_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
@@ -94,6 +102,7 @@ async def _run_poker_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
             latest["game_state"] = next_state
             if next_state["phase"] == "match_over":
                 latest["status"] = "finished"
+                await _record_match_if_finished(latest)
             elif next_state["phase"] in ("preflop", "flop", "turn", "river"):
                 latest["status"] = "playing"
 
@@ -250,6 +259,7 @@ async def game_room_ws(
                     current_room["game_state"] = next_pgs
                     if next_pgs["phase"] == "match_over":
                         current_room["status"] = "finished"
+                        await _record_match_if_finished(current_room)
                     await save_room(current_room)
                     await room_manager.broadcast_room_state(current_room)
                     run_poker_bots = True
@@ -332,6 +342,7 @@ async def game_room_ws(
                     current_room["game_state"] = next_state
                     if next_state.get("winner") is not None:
                         current_room["status"] = "finished"
+                        await _record_match_if_finished(current_room)
 
                     await save_room(current_room)
                     await room_manager.broadcast_room_state(current_room)
@@ -378,6 +389,7 @@ async def game_room_ws(
                             latest_room["game_state"] = bot_state
                             if bot_state.get("winner") is not None:
                                 latest_room["status"] = "finished"
+                                await _record_match_if_finished(latest_room)
                             await save_room(latest_room)
                             await room_manager.broadcast_room_state(latest_room)
                 continue
