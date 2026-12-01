@@ -12,6 +12,7 @@ from app.core.rooms import (
     create_room,
     get_room_by_code,
     join_room,
+    room_manager,
     serialize_room_for_client,
 )
 
@@ -40,6 +41,7 @@ class CreateRoomRequest(BaseModel):
     player_name: str = Field(default="Guest_01", min_length=1, max_length=24)
     player_id: str | None = None
     difficulty: Difficulty = "medium"
+    bot_count: int = Field(default=3, ge=1, le=5)
 
 
 class JoinRoomRequest(BaseModel):
@@ -77,15 +79,15 @@ GAME_CATALOG: list[GameCatalogItem] = [
     GameCatalogItem(
         id="chess",
         name="Chess",
-        subtitle="Full FIDE Ruleset & Time Controls",
+        subtitle="Full FIDE Ruleset & Stockfish AI",
         description=(
             "Complete standard chess with castling, en passant, promotion, "
-            "move history, and either room-code multiplayer or AI opponent."
+            "SAN move history, and either room-code multiplayer or Stockfish opponent."
         ),
         min_players=2,
         max_players=2,
         modes=["multiplayer", "bot"],
-        status="coming_soon",
+        status="available",
         accent="indigo",
     ),
     GameCatalogItem(
@@ -94,12 +96,12 @@ GAME_CATALOG: list[GameCatalogItem] = [
         subtitle="No-Limit Tables & Blinds",
         description=(
             "Multi-seat tables with hole cards, community rounds, pot tracking, "
-            "showdown evaluation, and configurable bot seats."
+            "7-card showdown evaluation, and configurable AI bot seats."
         ),
         min_players=2,
         max_players=6,
         modes=["multiplayer", "bot"],
-        status="coming_soon",
+        status="available",
         accent="amber",
     ),
 ]
@@ -125,6 +127,7 @@ async def create_game_room(payload: CreateRoomRequest) -> RoomSessionResponse:
             player_name=payload.player_name,
             player_id=payload.player_id,
             difficulty=payload.difficulty,
+            bot_count=payload.bot_count,
         )
     except ValueError as exc:
         raise HTTPException(
@@ -136,12 +139,12 @@ async def create_game_room(payload: CreateRoomRequest) -> RoomSessionResponse:
         game_type=room["game_type"],
         player_id=pid,
         color=color,
-        room=serialize_room_for_client(room),
+        room=serialize_room_for_client(room, viewer_player_id=pid),
     )
 
 
 @router.get("/rooms/{room_code}")
-async def fetch_room(room_code: str) -> dict:
+async def fetch_room(room_code: str, player_id: str | None = None) -> dict:
     """Fetch public room metadata and current state by 6-character room code."""
     room = await get_room_by_code(room_code)
     if room is None:
@@ -149,7 +152,7 @@ async def fetch_room(room_code: str) -> dict:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Room not found or has expired.",
         )
-    return serialize_room_for_client(room)
+    return serialize_room_for_client(room, viewer_player_id=player_id)
 
 
 @router.post("/rooms/{room_code}/join", response_model=RoomSessionResponse)
@@ -176,10 +179,12 @@ async def join_game_room(
             status_code=status.HTTP_409_CONFLICT, detail=str(exc)
         ) from exc
 
+    await room_manager.broadcast_room_state(room)
+
     return RoomSessionResponse(
         room_code=room["room_code"],
         game_type=room["game_type"],
         player_id=pid,
         color=color,
-        room=serialize_room_for_client(room),
+        room=serialize_room_for_client(room, viewer_player_id=pid),
     )

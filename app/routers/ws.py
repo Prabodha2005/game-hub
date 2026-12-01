@@ -14,11 +14,20 @@ from app.core.rooms import (
     restart_room_game,
     room_manager,
     save_room,
-    serialize_room_for_client,
     set_player_connected,
 )
-from app.games.checkers.bot import Difficulty, choose_best_move
-from app.games.checkers.engine import apply_step_move, apply_turn_sequence
+from app.games.checkers.bot import Difficulty, choose_best_move as choose_checkers_move
+from app.games.checkers.engine import (
+    apply_step_move as apply_checkers_step_move,
+    apply_turn_sequence as apply_checkers_sequence,
+)
+from app.games.chess.bot import choose_best_move as choose_chess_move
+from app.games.chess.engine import apply_move as apply_chess_move
+from app.games.poker.bot import choose_bot_action as choose_poker_bot_action
+from app.games.poker.engine import (
+    apply_action as apply_poker_action,
+    start_hand as start_poker_hand,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +43,62 @@ def _get_room_lock(game_type: str, room_code: str) -> asyncio.Lock:
         lock = asyncio.Lock()
         _room_locks[key] = lock
     return lock
+
+
+async def _run_poker_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
+    """Execute consecutive AI bot turns in Poker with realistic pauses."""
+    for _ in range(30):
+        async with lock:
+            room = await get_room("poker", room_code)
+            if not room:
+                return
+            gs = room["game_state"]
+            if gs.get("phase") not in ("preflop", "flop", "turn", "river"):
+                return
+            turn_seat = gs.get("turn_seat")
+            turn_player = next(
+                (p for p in gs["players"] if p["seat"] == turn_seat), None
+            )
+            if not turn_player or not turn_player.get("is_bot"):
+                return
+            expected_hand = gs.get("hand_number", 0)
+            expected_turn_seat = turn_seat
+            difficulty: Difficulty = room.get("difficulty") or "medium"
+
+        await asyncio.sleep(0.55)
+
+        async with lock:
+            latest = await get_room("poker", room_code)
+            if not latest:
+                return
+            lgs = latest["game_state"]
+            if (
+                lgs.get("phase") not in ("preflop", "flop", "turn", "river")
+                or lgs.get("hand_number", 0) != expected_hand
+                or lgs.get("turn_seat") != expected_turn_seat
+            ):
+                return
+
+            bot_player = next(
+                (p for p in lgs["players"] if p["seat"] == expected_turn_seat), None
+            )
+            if not bot_player or not bot_player.get("is_bot"):
+                return
+
+            bot_action, bot_amount = choose_poker_bot_action(
+                lgs, bot_player, difficulty
+            )
+            next_state = apply_poker_action(
+                lgs, bot_player["id"], bot_action, bot_amount
+            )
+            latest["game_state"] = next_state
+            if next_state["phase"] == "match_over":
+                latest["status"] = "finished"
+            elif next_state["phase"] in ("preflop", "flop", "turn", "river"):
+                latest["status"] = "playing"
+
+            await save_room(latest)
+            await room_manager.broadcast_room_state(latest)
 
 
 @router.websocket("/ws/{game_type}/{room_code}")
@@ -58,16 +123,19 @@ async def game_room_ws(
     await room_manager.connect(websocket, game_type, code, player_id)
     updated_room = await set_player_connected(game_type, code, player_id, True)
     if updated_room:
-        await room_manager.broadcast(
-            game_type,
-            code,
-            {
-                "type": "state_update",
-                "room": serialize_room_for_client(updated_room),
-            },
-        )
+        await room_manager.broadcast_room_state(updated_room)
 
     lock = _get_room_lock(game_type, code)
+
+    # If a Poker bot match just opened and a bot is first to act, kick off bot loop
+    if game_type == "poker" and updated_room:
+        gs = updated_room["game_state"]
+        if gs.get("phase") in ("preflop", "flop", "turn", "river"):
+            turn_player = next(
+                (p for p in gs["players"] if p["seat"] == gs.get("turn_seat")), None
+            )
+            if turn_player and turn_player.get("is_bot"):
+                asyncio.create_task(_run_poker_bot_turns(code, lock))
 
     try:
         while True:
@@ -79,6 +147,7 @@ async def game_room_ws(
                 continue
 
             if msg_type == "restart":
+                run_poker_bots = False
                 async with lock:
                     current_room = await get_room(game_type, code)
                     if current_room is None:
@@ -96,14 +165,97 @@ async def game_room_ws(
 
                     restarted = await restart_room_game(game_type, code)
                     if restarted:
-                        await room_manager.broadcast(
-                            game_type,
-                            code,
-                            {
-                                "type": "state_update",
-                                "room": serialize_room_for_client(restarted),
-                            },
+                        await room_manager.broadcast_room_state(restarted)
+                        if game_type == "poker":
+                            run_poker_bots = True
+
+                if run_poker_bots:
+                    await _run_poker_bot_turns(code, lock)
+                continue
+
+            if game_type == "poker" and msg_type in ("start_hand", "deal_next"):
+                run_poker_bots = False
+                async with lock:
+                    current_room = await get_room("poker", code)
+                    if current_room is None:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": "Room not found."}
                         )
+                        continue
+                    if find_player_color(current_room, player_id) is None:
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "You are not seated at this table."},
+                        )
+                        continue
+
+                    pgs = current_room["game_state"]
+                    if pgs["phase"] not in ("waiting", "showdown", "hand_over"):
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "Hand is already in progress."},
+                        )
+                        continue
+
+                    eligible_count = sum(1 for p in pgs["players"] if p["chips"] > 0)
+                    if eligible_count < 2:
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "At least 2 funded players required to deal."},
+                        )
+                        continue
+
+                    next_pgs = start_poker_hand(pgs)
+                    current_room["game_state"] = next_pgs
+                    current_room["status"] = "playing"
+                    await save_room(current_room)
+                    await room_manager.broadcast_room_state(current_room)
+                    run_poker_bots = True
+
+                if run_poker_bots:
+                    await _run_poker_bot_turns(code, lock)
+                continue
+
+            if game_type == "poker" and msg_type in ("action", "move"):
+                run_poker_bots = False
+                async with lock:
+                    current_room = await get_room("poker", code)
+                    if current_room is None:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": "Room not found."}
+                        )
+                        continue
+                    if not player_id or find_player_color(current_room, player_id) is None:
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "You are not seated at this table."},
+                        )
+                        continue
+
+                    try:
+                        action_name = payload.get("action")
+                        amount_val = payload.get("amount")
+                        next_pgs = apply_poker_action(
+                            current_room["game_state"],
+                            player_id=player_id,
+                            action=action_name,
+                            amount=amount_val,
+                        )
+                    except ValueError as exc:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": str(exc)}
+                        )
+                        continue
+
+                    current_room["game_state"] = next_pgs
+                    if next_pgs["phase"] == "match_over":
+                        current_room["status"] = "finished"
+                    await save_room(current_room)
+                    await room_manager.broadcast_room_state(current_room)
+                    run_poker_bots = True
+
+                if run_poker_bots:
+                    await _run_poker_bot_turns(code, lock)
                 continue
 
             if msg_type == "move":
@@ -146,7 +298,7 @@ async def game_room_ws(
                         )
                         continue
 
-                    if game_type != "checkers":
+                    if game_type not in ("checkers", "chess"):
                         await room_manager.send_personal(
                             websocket,
                             {"type": "error", "message": f"{game_type} is not playable yet."},
@@ -154,11 +306,22 @@ async def game_room_ws(
                         continue
 
                     try:
-                        from_pos = payload.get("from")
-                        to_pos = payload.get("to")
-                        if not (isinstance(from_pos, list) and isinstance(to_pos, list)):
-                            raise ValueError("Invalid move payload.")
-                        next_state = apply_step_move(game_state, from_pos, to_pos)
+                        if game_type == "checkers":
+                            from_pos = payload.get("from")
+                            to_pos = payload.get("to")
+                            if not (isinstance(from_pos, list) and isinstance(to_pos, list)):
+                                raise ValueError("Invalid move payload.")
+                            next_state = apply_checkers_step_move(
+                                game_state, from_pos, to_pos
+                            )
+                        else:
+                            next_state = apply_chess_move(
+                                game_state,
+                                from_sq=payload.get("from"),
+                                to_sq=payload.get("to"),
+                                promotion=payload.get("promotion"),
+                                uci=payload.get("uci"),
+                            )
                     except ValueError as exc:
                         await room_manager.send_personal(
                             websocket,
@@ -171,14 +334,7 @@ async def game_room_ws(
                         current_room["status"] = "finished"
 
                     await save_room(current_room)
-                    await room_manager.broadcast(
-                        game_type,
-                        code,
-                        {
-                            "type": "state_update",
-                            "room": serialize_room_for_client(current_room),
-                        },
-                    )
+                    await room_manager.broadcast_room_state(current_room)
 
                     if (
                         current_room["mode"] == "bot"
@@ -190,7 +346,7 @@ async def game_room_ws(
                         difficulty = current_room.get("difficulty") or "medium"
 
                 if bot_turn_needed:
-                    await asyncio.sleep(0.25)
+                    await asyncio.sleep(0.2)
                     async with lock:
                         latest_room = await get_room(game_type, code)
                         if (
@@ -199,27 +355,31 @@ async def game_room_ws(
                             and latest_room["game_state"]["turn"] == "black"
                             and latest_room["game_state"]["move_count"] == expected_move_count
                         ):
-                            bot_seq = await asyncio.to_thread(
-                                choose_best_move,
-                                latest_room["game_state"]["board"],
-                                "black",
-                                difficulty,
-                            )
-                            bot_state = apply_turn_sequence(
-                                latest_room["game_state"], bot_seq
-                            )
+                            if game_type == "checkers":
+                                bot_seq = await asyncio.to_thread(
+                                    choose_checkers_move,
+                                    latest_room["game_state"]["board"],
+                                    "black",
+                                    difficulty,
+                                )
+                                bot_state = apply_checkers_sequence(
+                                    latest_room["game_state"], bot_seq
+                                )
+                            else:
+                                bot_uci = await asyncio.to_thread(
+                                    choose_chess_move,
+                                    latest_room["game_state"]["fen"],
+                                    difficulty,
+                                )
+                                bot_state = apply_chess_move(
+                                    latest_room["game_state"], uci=bot_uci
+                                )
+
                             latest_room["game_state"] = bot_state
                             if bot_state.get("winner") is not None:
                                 latest_room["status"] = "finished"
                             await save_room(latest_room)
-                            await room_manager.broadcast(
-                                game_type,
-                                code,
-                                {
-                                    "type": "state_update",
-                                    "room": serialize_room_for_client(latest_room),
-                                },
-                            )
+                            await room_manager.broadcast_room_state(latest_room)
                 continue
 
             await room_manager.send_personal(
@@ -232,14 +392,7 @@ async def game_room_ws(
         if removed_pid and not still_connected:
             latest = await set_player_connected(game_type, code, removed_pid, False)
             if latest:
-                await room_manager.broadcast(
-                    game_type,
-                    code,
-                    {
-                        "type": "state_update",
-                        "room": serialize_room_for_client(latest),
-                    },
-                )
+                await room_manager.broadcast_room_state(latest)
     except Exception as exc:
         logger.exception("Unexpected WebSocket error in room %s/%s: %s", game_type, code, exc)
         removed_pid, still_connected = room_manager.disconnect(websocket, game_type, code)

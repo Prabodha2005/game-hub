@@ -13,6 +13,13 @@ from fastapi import WebSocket
 
 from app.core.redis_client import get_redis
 from app.games.checkers.engine import create_initial_state as create_checkers_state
+from app.games.chess.engine import create_initial_state as create_chess_state
+from app.games.poker.engine import (
+    add_player_to_table as add_poker_player,
+    create_initial_state as create_poker_state,
+    mask_state_for_viewer as mask_poker_state,
+    reset_table_match as reset_poker_match,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +33,12 @@ Difficulty = Literal["easy", "medium", "hard"]
 
 GAME_STATE_FACTORIES: dict[str, Callable[[], dict[str, Any]]] = {
     "checkers": create_checkers_state,
+    "chess": create_chess_state,
+}
+
+GAME_SEATS: dict[str, tuple[str, str]] = {
+    "checkers": ("red", "black"),
+    "chess": ("white", "black"),
 }
 
 
@@ -41,17 +54,26 @@ def _generate_room_code() -> str:
     return "".join(secrets.choice(ROOM_CODE_ALPHABET) for _ in range(ROOM_CODE_LENGTH))
 
 
-def public_game_state(state: dict[str, Any]) -> dict[str, Any]:
-    """Return a client-safe copy of the game state without internal search/hash maps."""
+def public_game_state(
+    state: dict[str, Any],
+    game_type: str = "",
+    viewer_player_id: str | None = None,
+) -> dict[str, Any]:
+    """Return a client-safe copy of the game state with private fields masked."""
+    if game_type == "poker":
+        return mask_poker_state(state, viewer_player_id)
     return {
         key: value
         for key, value in state.items()
-        if key not in ("position_counts", "pending_path")
+        if key not in ("position_counts", "pending_path", "deck")
     }
 
 
-def serialize_room_for_client(room: dict[str, Any]) -> dict[str, Any]:
-    """Return a client-friendly room payload with sanitized game_state."""
+def serialize_room_for_client(
+    room: dict[str, Any],
+    viewer_player_id: str | None = None,
+) -> dict[str, Any]:
+    """Return a client-friendly room payload with sanitized/masked game_state."""
     return {
         "room_code": room["room_code"],
         "game_type": room["game_type"],
@@ -59,7 +81,11 @@ def serialize_room_for_client(room: dict[str, Any]) -> dict[str, Any]:
         "difficulty": room.get("difficulty"),
         "status": room["status"],
         "players": room["players"],
-        "game_state": public_game_state(room["game_state"]),
+        "game_state": public_game_state(
+            room["game_state"],
+            game_type=room["game_type"],
+            viewer_player_id=viewer_player_id,
+        ),
     }
 
 
@@ -93,15 +119,30 @@ async def get_room_by_code(room_code: str) -> dict[str, Any] | None:
     return await get_room(game_type, code)
 
 
+def _sync_poker_players_map(game_state: dict[str, Any]) -> dict[str, Any]:
+    """Mirror Poker table seats into room['players'] dictionary."""
+    return {
+        f"seat_{p['seat']}": {
+            "id": p["id"],
+            "name": p["name"],
+            "is_bot": p["is_bot"],
+            "connected": p["connected"],
+            "seat": p["seat"],
+        }
+        for p in game_state.get("players", [])
+    }
+
+
 async def create_room(
     game_type: str,
     mode: RoomMode,
     player_name: str,
     player_id: str | None = None,
     difficulty: Difficulty = "medium",
+    bot_count: int = 3,
 ) -> tuple[dict[str, Any], str, str]:
-    """Create a new game room in Redis and return (room, player_id, seat_color)."""
-    if game_type not in GAME_STATE_FACTORIES:
+    """Create a new game room in Redis and return (room, player_id, seat_key)."""
+    if game_type not in GAME_STATE_FACTORIES and game_type != "poker":
         raise ValueError(f"Game '{game_type}' is not available yet.")
 
     redis = get_redis()
@@ -117,27 +158,51 @@ async def create_room(
     clean_name = player_name.strip()[:24] or "Guest_01"
     pid = player_id.strip() if player_id else uuid4().hex
 
+    if game_type == "poker":
+        poker_state = create_poker_state(
+            creator_id=pid,
+            creator_name=clean_name,
+            mode=mode,
+            bot_count=bot_count,
+            difficulty=difficulty,
+        )
+        room = {
+            "room_code": room_code,
+            "game_type": "poker",
+            "mode": mode,
+            "difficulty": difficulty if mode == "bot" else None,
+            "status": "playing" if mode == "bot" else "waiting",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "players": _sync_poker_players_map(poker_state),
+            "game_state": poker_state,
+        }
+        await save_room(room)
+        return room, pid, "seat_0"
+
+    first_seat, second_seat = GAME_SEATS[game_type]
+
     players: dict[str, Any] = {
-        "red": {
+        first_seat: {
             "id": pid,
             "name": clean_name,
             "is_bot": False,
             "connected": False,
         },
-        "black": None,
+        second_seat: None,
     }
     status = "waiting"
 
     if mode == "bot":
-        players["black"] = {
+        bot_label = "Stockfish" if game_type == "chess" else "Bot"
+        players[second_seat] = {
             "id": "bot",
-            "name": f"Bot ({difficulty.capitalize()})",
+            "name": f"{bot_label} ({difficulty.capitalize()})",
             "is_bot": True,
             "connected": True,
         }
         status = "playing"
 
-    room: dict[str, Any] = {
+    room = {
         "room_code": room_code,
         "game_type": game_type,
         "mode": mode,
@@ -149,7 +214,7 @@ async def create_room(
     }
 
     await save_room(room)
-    return room, pid, "red"
+    return room, pid, first_seat
 
 
 async def join_room(
@@ -165,9 +230,36 @@ async def join_room(
     clean_name = player_name.strip()[:24] or "Guest_02"
     players = room["players"]
 
+    if room["game_type"] == "poker":
+        if player_id:
+            for seat_key, seat in players.items():
+                if seat and not seat.get("is_bot") and seat.get("id") == player_id:
+                    room["game_state"] = add_poker_player(
+                        room["game_state"], player_id, clean_name
+                    )
+                    room["players"] = _sync_poker_players_map(room["game_state"])
+                    await save_room(room)
+                    return room, player_id, seat_key
+
+        if room["mode"] == "bot":
+            raise ValueError("This is a single-player bot table.")
+
+        new_pid = player_id.strip() if player_id else uuid4().hex
+        room["game_state"] = add_poker_player(
+            room["game_state"], new_pid, clean_name
+        )
+        room["players"] = _sync_poker_players_map(room["game_state"])
+        await save_room(room)
+        seat_key = next(
+            k for k, v in room["players"].items() if v["id"] == new_pid
+        )
+        return room, new_pid, seat_key
+
+    first_seat, second_seat = GAME_SEATS.get(room["game_type"], ("red", "black"))
+
     # Allow reconnection by matching player_id
     if player_id:
-        for color in ("red", "black"):
+        for color in (first_seat, second_seat):
             seat = players.get(color)
             if seat and not seat.get("is_bot") and seat.get("id") == player_id:
                 seat["name"] = clean_name
@@ -177,9 +269,9 @@ async def join_room(
     if room["mode"] == "bot":
         raise ValueError("This is a single-player bot room.")
 
-    if players.get("black") is None:
+    if players.get(second_seat) is None:
         new_pid = player_id.strip() if player_id else uuid4().hex
-        players["black"] = {
+        players[second_seat] = {
             "id": new_pid,
             "name": clean_name,
             "is_bot": False,
@@ -187,7 +279,7 @@ async def join_room(
         }
         room["status"] = "playing"
         await save_room(room)
-        return room, new_pid, "black"
+        return room, new_pid, second_seat
 
     raise PermissionError("Room is already full.")
 
@@ -197,12 +289,25 @@ async def restart_room_game(game_type: str, room_code: str) -> dict[str, Any] | 
     room = await get_room(game_type, room_code)
     if room is None:
         return None
+
+    if game_type == "poker":
+        room["game_state"] = reset_poker_match(room["game_state"])
+        room["players"] = _sync_poker_players_map(room["game_state"])
+        room["status"] = (
+            "playing"
+            if room["game_state"]["phase"] in ("preflop", "flop", "turn", "river")
+            else "waiting"
+        )
+        await save_room(room)
+        return room
+
     if game_type not in GAME_STATE_FACTORIES:
         raise ValueError(f"Unsupported game type: {game_type}")
 
     room["game_state"] = GAME_STATE_FACTORIES[game_type]()
     players = room["players"]
-    both_ready = players.get("red") is not None and players.get("black") is not None
+    seats = GAME_SEATS.get(game_type, ("red", "black"))
+    both_ready = all(players.get(seat) is not None for seat in seats)
     room["status"] = "playing" if both_ready else "waiting"
     await save_room(room)
     return room
@@ -220,11 +325,20 @@ async def set_player_connected(
         return None
 
     if player_id:
+        changed = False
         for seat in room["players"].values():
             if seat and not seat.get("is_bot") and seat.get("id") == player_id:
                 seat["connected"] = connected
-                await save_room(room)
+                changed = True
                 break
+        if game_type == "poker":
+            for p in room["game_state"].get("players", []):
+                if not p.get("is_bot") and p.get("id") == player_id:
+                    p["connected"] = connected
+                    changed = True
+                    break
+        if changed:
+            await save_room(room)
     return room
 
 
@@ -305,6 +419,39 @@ class RoomConnectionManager:
 
         for ws in dead:
             self.disconnect(ws, game_type, room_code)
+
+    async def broadcast_room_state(self, room: dict[str, Any]) -> None:
+        """Broadcast room state, personalizing per recipient when state privacy applies."""
+        game_type = room["game_type"]
+        code = room["room_code"].upper()
+        if game_type != "poker":
+            await self.broadcast(
+                game_type,
+                code,
+                {
+                    "type": "state_update",
+                    "room": serialize_room_for_client(room),
+                },
+            )
+            return
+
+        key = self._key(game_type, code)
+        entries = list(self._connections.get(key, []))
+        dead: list[WebSocket] = []
+
+        for ws, pid in entries:
+            try:
+                await ws.send_json(
+                    {
+                        "type": "state_update",
+                        "room": serialize_room_for_client(room, viewer_player_id=pid),
+                    }
+                )
+            except Exception:
+                dead.append(ws)
+
+        for ws in dead:
+            self.disconnect(ws, game_type, code)
 
 
 room_manager = RoomConnectionManager()

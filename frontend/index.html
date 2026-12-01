@@ -346,7 +346,7 @@
           ? 'border-[#7A6338]/60 bg-[#C88E32]/10 text-[#7A6338] dark:text-[#C88E32]'
           : 'border-[#E2DFD5] bg-[#F5F4F0] text-[#71717A] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#6B7280]';
 
-        const statusText = isAvailable ? 'Playable' : 'Coming Soon';
+        const statusText = isAvailable ? 'Playable Now' : 'Coming Soon';
 
         const createBtnStyle = CREATE_BUTTON_STYLES[game.id] || 'bg-[#2B3240] text-[#F3F4F6]';
         const createBtnFinal = isAvailable
@@ -427,11 +427,11 @@
             return;
           }
 
-          if (gameId === 'checkers') {
+          if (gameId === 'checkers' || gameId === 'chess' || gameId === 'poker') {
             if (btn.dataset.mode === 'multiplayer') {
-              window.location.href = '/checkers?action=create';
+              window.location.href = `/${gameId}?action=create`;
             } else {
-              window.location.href = '/checkers';
+              window.location.href = `/${gameId}`;
             }
           }
         });

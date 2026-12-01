@@ -23,6 +23,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 FRONTEND_INDEX = FRONTEND_DIR / "index.html"
 FRONTEND_CHECKERS = FRONTEND_DIR / "checkers.html"
+FRONTEND_CHESS = FRONTEND_DIR / "chess.html"
+FRONTEND_POKER = FRONTEND_DIR / "poker.html"
 
 
 @asynccontextmanager
@@ -65,3 +67,17 @@ async def serve_lobby() -> FileResponse:
 async def serve_checkers() -> FileResponse:
     """Serve the Checkers (Dam) game page."""
     return FileResponse(FRONTEND_CHECKERS)
+
+
+@app.get("/chess", include_in_schema=False)
+@app.get("/chess.html", include_in_schema=False)
+async def serve_chess() -> FileResponse:
+    """Serve the Chess game page."""
+    return FileResponse(FRONTEND_CHESS)
+
+
+@app.get("/poker", include_in_schema=False)
+@app.get("/poker.html", include_in_schema=False)
+async def serve_poker() -> FileResponse:
+    """Serve the Texas Hold'em Poker game page."""
+    return FileResponse(FRONTEND_POKER)
