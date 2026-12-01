@@ -19,6 +19,7 @@
   />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="/static/js/sound.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -76,18 +77,6 @@
           />
         </div>
 
-        <!-- Sound Toggle -->
-        <button
-          id="mute-toggle-btn"
-          type="button"
-          title="Toggle board sound effects"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
-        >
-          <i id="mute-icon-on" data-lucide="volume-2" class="h-3.5 w-3.5 text-[#3A4659] dark:text-[#C88E32]"></i>
-          <i id="mute-icon-off" data-lucide="volume-x" class="hidden h-3.5 w-3.5 text-[#71717A] dark:text-[#6B7280]"></i>
-          <span id="mute-label">Sound On</span>
-        </button>
-
         <!-- WebSocket Status -->
         <div
           id="ws-badge"
@@ -96,6 +85,19 @@
           <span id="ws-dot" class="h-2 w-2 rounded-full bg-[#71717A]"></span>
           <span id="ws-label" class="font-mono text-[11px]">Offline</span>
         </div>
+
+        <!-- Sound Toggle -->
+        <button
+          id="mute-toggle-btn"
+          type="button"
+          title="Toggle sound effects"
+          aria-label="Toggle sound effects"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i id="mute-icon-on" data-lucide="volume-2" class="h-3.5 w-3.5 text-[#3A4659] dark:text-[#C88E32]"></i>
+          <i id="mute-icon-off" data-lucide="volume-x" class="hidden h-3.5 w-3.5 text-[#71717A] dark:text-[#6B7280]"></i>
+          <span id="mute-label">Sound On</span>
+        </button>
 
         <!-- Light / Dark Mode Toggle -->
         <button
@@ -507,7 +509,6 @@
       selectedSquare: null, // algebraic e.g. 'e2'
       pendingPromotion: null, // { from, to }
       intentionalClose: false,
-      muted: localStorage.getItem('gamehub_muted') === 'true',
       prevMoveCount: null,
       prevWinner: null,
     };
@@ -591,88 +592,6 @@
       const isDark = document.documentElement.classList.toggle('dark');
       localStorage.setItem('gamehub_theme', isDark ? 'dark' : 'light');
       syncThemeIcons();
-    }
-
-    // Synthesized Web Audio API Sound Effects
-    const AudioFX = (() => {
-      let ctx = null;
-
-      function getContext() {
-        if (state.muted) return null;
-        if (!ctx) {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (!AudioCtx) return null;
-          ctx = new AudioCtx();
-        }
-        if (ctx.state === 'suspended') {
-          ctx.resume().catch(() => {});
-        }
-        return ctx;
-      }
-
-      function playTone({ freqStart, freqEnd, duration, type = 'triangle', gainPeak = 0.14, delay = 0 }) {
-        const audio = getContext();
-        if (!audio) return;
-
-        const start = audio.currentTime + delay;
-        const osc = audio.createOscillator();
-        const gain = audio.createGain();
-
-        osc.type = type;
-        osc.frequency.setValueAtTime(freqStart, start);
-        if (freqEnd && freqEnd !== freqStart) {
-          osc.frequency.exponentialRampToValueAtTime(freqEnd, start + duration);
-        }
-
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.linearRampToValueAtTime(gainPeak, start + 0.006);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-
-        osc.connect(gain);
-        gain.connect(audio.destination);
-        osc.start(start);
-        osc.stop(start + duration + 0.01);
-      }
-
-      return {
-        playSelect() {
-          playTone({ freqStart: 420, freqEnd: 260, duration: 0.025, type: 'sine', gainPeak: 0.04 });
-        },
-        playMove() {
-          playTone({ freqStart: 210, freqEnd: 92, duration: 0.055, type: 'triangle', gainPeak: 0.16 });
-        },
-        playCapture() {
-          playTone({ freqStart: 290, freqEnd: 110, duration: 0.055, type: 'triangle', gainPeak: 0.19 });
-          playTone({ freqStart: 380, freqEnd: 150, duration: 0.055, type: 'triangle', gainPeak: 0.14, delay: 0.04 });
-        },
-        playCastle() {
-          playTone({ freqStart: 200, freqEnd: 95, duration: 0.05, type: 'triangle', gainPeak: 0.15 });
-          playTone({ freqStart: 240, freqEnd: 110, duration: 0.05, type: 'triangle', gainPeak: 0.15, delay: 0.07 });
-        },
-        playCheck() {
-          playTone({ freqStart: 520, freqEnd: 390, duration: 0.11, type: 'sine', gainPeak: 0.12 });
-        },
-        playEnd() {
-          playTone({ freqStart: 330, freqEnd: 330, duration: 0.18, type: 'sine', gainPeak: 0.10, delay: 0 });
-          playTone({ freqStart: 415.3, freqEnd: 415.3, duration: 0.22, type: 'sine', gainPeak: 0.10, delay: 0.09 });
-          playTone({ freqStart: 493.88, freqEnd: 493.88, duration: 0.30, type: 'sine', gainPeak: 0.11, delay: 0.18 });
-        },
-      };
-    })();
-
-    function updateMuteUI() {
-      const iconOn = document.getElementById('mute-icon-on');
-      const iconOff = document.getElementById('mute-icon-off');
-      const label = document.getElementById('mute-label');
-      if (state.muted) {
-        iconOn.classList.add('hidden');
-        iconOff.classList.remove('hidden');
-        label.textContent = 'Muted';
-      } else {
-        iconOn.classList.remove('hidden');
-        iconOff.classList.add('hidden');
-        label.textContent = 'Sound On';
-      }
     }
 
     let toastTimer = null;
@@ -810,16 +729,22 @@
       const curWinner = gs.winner ?? null;
 
       if (curWinner && !state.prevWinner) {
-        AudioFX.playEnd();
+        if (curWinner === 'draw') {
+          SoundFX.playDraw();
+        } else if (curWinner === state.myColor) {
+          SoundFX.playWin();
+        } else {
+          SoundFX.playLose();
+        }
       } else if (curMoves > state.prevMoveCount) {
         if (gs.in_check) {
-          AudioFX.playCheck();
+          SoundFX.playCheck();
         } else if (gs.last_move?.castling) {
-          AudioFX.playCastle();
+          SoundFX.playCastle();
         } else if (gs.last_move?.capture) {
-          AudioFX.playCapture();
+          SoundFX.playCapture();
         } else {
-          AudioFX.playMove();
+          SoundFX.playMove();
         }
       }
 
@@ -1292,7 +1217,7 @@
               renderBoard();
               return;
             }
-            AudioFX.playSelect();
+            SoundFX.playSelect();
             state.selectedSquare = sq;
             if (!movableSquares.has(sq)) {
               showToast(
@@ -1336,13 +1261,6 @@
     });
 
     document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
-
-    document.getElementById('mute-toggle-btn').addEventListener('click', () => {
-      state.muted = !state.muted;
-      localStorage.setItem('gamehub_muted', String(state.muted));
-      updateMuteUI();
-      if (!state.muted) AudioFX.playSelect();
-    });
 
     document.getElementById('promotion-cancel-btn').addEventListener('click', () => {
       state.pendingPromotion = null;
@@ -1390,7 +1308,12 @@
     // Boot
     lucide.createIcons();
     syncThemeIcons();
-    updateMuteUI();
+    SoundFX.bindToggleButton({
+      buttonId: 'mute-toggle-btn',
+      iconOnId: 'mute-icon-on',
+      iconOffId: 'mute-icon-off',
+      labelId: 'mute-label',
+    });
     state.playerId = getOrCreatePlayerId();
     initPlayerInput();
 

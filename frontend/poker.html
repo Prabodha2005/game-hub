@@ -19,6 +19,7 @@
   />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="/static/js/sound.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -76,18 +77,6 @@
           />
         </div>
 
-        <!-- Sound Toggle -->
-        <button
-          id="mute-toggle-btn"
-          type="button"
-          title="Toggle table sound effects"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
-        >
-          <i id="mute-icon-on" data-lucide="volume-2" class="h-3.5 w-3.5 text-[#C88E32]"></i>
-          <i id="mute-icon-off" data-lucide="volume-x" class="hidden h-3.5 w-3.5 text-[#71717A] dark:text-[#6B7280]"></i>
-          <span id="mute-label">Sound On</span>
-        </button>
-
         <!-- WebSocket Status -->
         <div
           id="ws-badge"
@@ -96,6 +85,19 @@
           <span id="ws-dot" class="h-2 w-2 rounded-full bg-[#71717A]"></span>
           <span id="ws-label" class="font-mono text-[11px]">Offline</span>
         </div>
+
+        <!-- Sound Toggle -->
+        <button
+          id="mute-toggle-btn"
+          type="button"
+          title="Toggle sound effects"
+          aria-label="Toggle sound effects"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i id="mute-icon-on" data-lucide="volume-2" class="h-3.5 w-3.5 text-[#C88E32]"></i>
+          <i id="mute-icon-off" data-lucide="volume-x" class="hidden h-3.5 w-3.5 text-[#71717A] dark:text-[#6B7280]"></i>
+          <span id="mute-label">Sound On</span>
+        </button>
 
         <!-- Light / Dark Mode Toggle -->
         <button
@@ -459,8 +461,9 @@
       selectedDifficulty: 'medium',
       selectedBotCount: 3,
       intentionalClose: false,
-      muted: localStorage.getItem('gamehub_muted') === 'true',
       prevPhase: null,
+      prevHandNumber: 0,
+      prevCommunityLen: 0,
       prevPot: 0,
       prevLogLen: 0,
     };
@@ -482,70 +485,6 @@
       const isDark = document.documentElement.classList.toggle('dark');
       localStorage.setItem('gamehub_theme', isDark ? 'dark' : 'light');
       syncThemeIcons();
-    }
-
-    const AudioFX = (() => {
-      let ctx = null;
-      function getContext() {
-        if (state.muted) return null;
-        if (!ctx) {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (!AudioCtx) return null;
-          ctx = new AudioCtx();
-        }
-        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-        return ctx;
-      }
-
-      function playTone({ freqStart, freqEnd, duration, type = 'triangle', gainPeak = 0.12, delay = 0 }) {
-        const audio = getContext();
-        if (!audio) return;
-        const start = audio.currentTime + delay;
-        const osc = audio.createOscillator();
-        const gain = audio.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freqStart, start);
-        if (freqEnd && freqEnd !== freqStart) {
-          osc.frequency.exponentialRampToValueAtTime(freqEnd, start + duration);
-        }
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.linearRampToValueAtTime(gainPeak, start + 0.006);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-        osc.connect(gain);
-        gain.connect(audio.destination);
-        osc.start(start);
-        osc.stop(start + duration + 0.01);
-      }
-
-      return {
-        playCard() {
-          playTone({ freqStart: 320, freqEnd: 170, duration: 0.04, type: 'sine', gainPeak: 0.08 });
-        },
-        playChip() {
-          playTone({ freqStart: 920, freqEnd: 680, duration: 0.035, type: 'triangle', gainPeak: 0.09 });
-          playTone({ freqStart: 1120, freqEnd: 880, duration: 0.035, type: 'triangle', gainPeak: 0.07, delay: 0.035 });
-        },
-        playWin() {
-          playTone({ freqStart: 392, freqEnd: 392, duration: 0.16, type: 'sine', gainPeak: 0.10, delay: 0 });
-          playTone({ freqStart: 493.88, freqEnd: 493.88, duration: 0.22, type: 'sine', gainPeak: 0.10, delay: 0.08 });
-          playTone({ freqStart: 587.33, freqEnd: 587.33, duration: 0.28, type: 'sine', gainPeak: 0.11, delay: 0.16 });
-        },
-      };
-    })();
-
-    function updateMuteUI() {
-      const iconOn = document.getElementById('mute-icon-on');
-      const iconOff = document.getElementById('mute-icon-off');
-      const label = document.getElementById('mute-label');
-      if (state.muted) {
-        iconOn.classList.add('hidden');
-        iconOff.classList.remove('hidden');
-        label.textContent = 'Muted';
-      } else {
-        iconOn.classList.remove('hidden');
-        iconOff.classList.add('hidden');
-        label.textContent = 'Sound On';
-      }
     }
 
     let toastTimer = null;
@@ -720,19 +659,59 @@
       const gs = room?.game_state;
       if (!gs) return;
       const curPhase = gs.phase;
+      const curHand = gs.hand_number ?? 0;
+      const curCommunityLen = (gs.community_cards || []).length;
       const curPot = gs.pot ?? 0;
-      const curLogLen = (gs.action_log || []).length;
+      const logs = gs.action_log || [];
+      const curLogLen = logs.length;
 
       if (state.prevPhase !== null) {
-        if ((curPhase === 'showdown' || curPhase === 'hand_over' || curPhase === 'match_over') && state.prevPhase !== curPhase) {
-          AudioFX.playWin();
-        } else if (curPot > state.prevPot) {
-          AudioFX.playChip();
-        } else if (curPhase !== state.prevPhase || curLogLen > state.prevLogLen) {
-          AudioFX.playCard();
+        const isEndPhase = ['showdown', 'hand_over', 'match_over'].includes(curPhase);
+        const newHandStarted = curHand > state.prevHandNumber;
+        const streetDealt = curCommunityLen > state.prevCommunityLen;
+
+        // 1. Outcome sound on Showdown / Hand Over / Match Over
+        if (isEndPhase && state.prevPhase !== curPhase) {
+          const winnerIds = new Set(
+            (gs.winners || [])
+              .map((w) => (gs.players || []).find((p) => p.seat === w.seat)?.id)
+              .filter(Boolean)
+          );
+          if (winnerIds.has(state.playerId)) {
+            SoundFX.playWin();
+          } else {
+            SoundFX.playLose();
+          }
+        } else {
+          // 2. Action-specific sounds from newly appended log lines
+          const newLogs = curLogLen > state.prevLogLen ? logs.slice(state.prevLogLen) : [];
+          const joined = newLogs.join(' ');
+          if (joined.includes('folds.')) {
+            SoundFX.playFold();
+          } else if (joined.includes('checks.')) {
+            SoundFX.playKnock();
+          } else if (
+            joined.includes('calls') ||
+            joined.includes('raises') ||
+            joined.includes('goes all-in') ||
+            curPot > state.prevPot
+          ) {
+            SoundFX.playChip();
+          }
+
+          // 3. Card dealing swish on new hand or Flop/Turn/River
+          if (newHandStarted) {
+            SoundFX.playCardDeal(2);
+          } else if (streetDealt) {
+            const added = curCommunityLen - state.prevCommunityLen;
+            SoundFX.playCardDeal(added >= 3 ? 2 : 1);
+          }
         }
       }
+
       state.prevPhase = curPhase;
+      state.prevHandNumber = curHand;
+      state.prevCommunityLen = curCommunityLen;
       state.prevPot = curPot;
       state.prevLogLen = curLogLen;
     }
@@ -743,6 +722,8 @@
       sessionStorage.setItem('gamehub_player_id', state.playerId);
       state.room = sessionData.room;
       state.prevPhase = state.room?.game_state?.phase ?? null;
+      state.prevHandNumber = state.room?.game_state?.hand_number ?? 0;
+      state.prevCommunityLen = (state.room?.game_state?.community_cards || []).length;
       state.prevPot = state.room?.game_state?.pot ?? 0;
       state.prevLogLen = (state.room?.game_state?.action_log || []).length;
 
@@ -1163,12 +1144,6 @@
     });
 
     document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
-    document.getElementById('mute-toggle-btn').addEventListener('click', () => {
-      state.muted = !state.muted;
-      localStorage.setItem('gamehub_muted', String(state.muted));
-      updateMuteUI();
-      if (!state.muted) AudioFX.playCard();
-    });
 
     document.getElementById('start-bot-btn').addEventListener('click', () => createRoom('bot'));
     document.getElementById('create-room-btn').addEventListener('click', () => createRoom('multiplayer'));
@@ -1204,7 +1179,12 @@
     // Boot
     lucide.createIcons();
     syncThemeIcons();
-    updateMuteUI();
+    SoundFX.bindToggleButton({
+      buttonId: 'mute-toggle-btn',
+      iconOnId: 'mute-icon-on',
+      iconOffId: 'mute-icon-off',
+      labelId: 'mute-label',
+    });
     state.playerId = getOrCreatePlayerId();
     initPlayerInput();
 

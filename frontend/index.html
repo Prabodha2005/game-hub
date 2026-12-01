@@ -19,6 +19,7 @@
   />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="/static/js/sound.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -77,6 +78,18 @@
           <span class="text-[#E2DFD5] dark:text-[#262B36]">|</span>
           <span id="pg-status" class="font-mono text-[11px]">PG --</span>
           <span id="redis-status" class="font-mono text-[11px]">Redis --</span>
+        </button>
+
+        <!-- Sound Mute Toggle -->
+        <button
+          id="mute-toggle-btn"
+          type="button"
+          title="Toggle sound effects"
+          aria-label="Toggle sound effects"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i id="mute-icon-on" data-lucide="volume-2" class="h-4 w-4 text-[#C88E32]"></i>
+          <i id="mute-icon-off" data-lucide="volume-x" class="hidden h-4 w-4 text-[#71717A] dark:text-[#6B7280]"></i>
         </button>
 
         <!-- Light / Dark Mode Toggle -->
@@ -481,6 +494,11 @@
 
     lucide.createIcons();
     syncThemeIcons();
+    SoundFX.bindToggleButton({
+      buttonId: 'mute-toggle-btn',
+      iconOnId: 'mute-icon-on',
+      iconOffId: 'mute-icon-off',
+    });
     initPlayerName();
     refreshHealth();
     loadGames();
