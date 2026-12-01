@@ -1,0 +1,57 @@
+"""FastAPI entrypoint for the Online Game Hub."""
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+import logging
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+
+from app.core.config import settings
+from app.core.database import close_db
+from app.core.redis_client import close_redis, init_redis
+from app.routers import health, lobby
+
+logging.basicConfig(
+    level=logging.DEBUG if settings.DEBUG else logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_INDEX = BASE_DIR / "frontend" / "index.html"
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+    """Manage startup and graceful shutdown of shared infrastructure clients."""
+    init_redis()
+    yield
+    await close_redis()
+    await close_db()
+
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    version="0.1.0",
+    debug=settings.DEBUG,
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(health.router)
+app.include_router(lobby.router)
+
+
+@app.get("/", include_in_schema=False)
+async def serve_lobby() -> FileResponse:
+    """Serve the Game Hub single-page Lobby UI."""
+    return FileResponse(FRONTEND_INDEX)
