@@ -3,199 +3,279 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Online Game Hub — Checkers, Chess &amp; Texas Hold'em</title>
+  <title>Online Game Hub — Modern Tabletop Club</title>
+  <script>
+    (function () {
+      const saved = localStorage.getItem('gamehub_theme');
+      const isDark = saved ? saved === 'dark' : true;
+      document.documentElement.classList.toggle('dark', isDark);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
-          colors: {
-            surface: {
-              950: '#070b14',
-              900: '#0d1322',
-              800: '#151d33',
-              700: '#1f2a47',
-            },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
           },
         },
       },
     };
   </script>
 </head>
-<body class="min-h-screen bg-surface-950 text-slate-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
-  <!-- Ambient Background Glow -->
-  <div class="pointer-events-none fixed inset-0 overflow-hidden">
-    <div class="absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-indigo-600/10 blur-3xl"></div>
-    <div class="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-emerald-600/10 blur-3xl"></div>
-  </div>
-
+<body class="min-h-screen bg-[#F5F4F0] text-[#18181B] dark:bg-[#0F1115] dark:text-[#F3F4F6] font-sans antialiased transition-colors duration-200 selection:bg-[#C88E32]/25">
   <!-- Top Navigation -->
-  <header class="sticky top-0 z-20 border-b border-slate-800/80 bg-surface-950/80 backdrop-blur-md">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-      <div class="flex items-center gap-3">
-        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 text-lg font-bold text-white shadow-lg shadow-indigo-500/20">
+  <header class="sticky top-0 z-20 border-b border-[#E2DFD5] bg-[#F5F4F0]/95 dark:border-[#262B36] dark:bg-[#0F1115]/95 backdrop-blur-sm transition-colors duration-200">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
+      <a href="/" class="flex items-center gap-3">
+        <!-- Minimal Circular Monogram Badge -->
+        <div class="flex h-9 w-9 items-center justify-center rounded-full border border-[#7A6338] bg-[#FFFFFF] font-display text-xs font-bold tracking-wider text-[#18181B] dark:bg-[#161920] dark:text-[#F3F4F6] transition-colors duration-200">
           GH
         </div>
         <div>
-          <h1 class="text-lg font-semibold tracking-tight text-white">Online Game Hub</h1>
-          <p class="text-xs text-slate-400">Multiplayer Rooms &amp; Solo Bot Arena</p>
+          <h1 class="font-display text-base font-semibold tracking-tight text-[#18181B] dark:text-[#F3F4F6]">
+            Online Game Hub
+          </h1>
+          <p class="text-[11px] text-[#52525B] dark:text-[#9CA3AF]">Modern Tabletop Club</p>
         </div>
-      </div>
+      </a>
 
-      <!-- Live System Health Pill & Player Handle -->
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="flex items-center gap-2 rounded-xl border border-slate-800 bg-surface-900 px-3 py-1.5">
-          <label for="player-name" class="text-xs font-medium text-slate-400">Player</label>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Player Handle -->
+        <div class="flex items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+          <i data-lucide="user" class="h-3.5 w-3.5 text-[#71717A] dark:text-[#9CA3AF]"></i>
+          <label for="player-name" class="sr-only">Player Name</label>
           <input
             id="player-name"
             type="text"
             maxlength="20"
             placeholder="Guest_01"
-            class="w-28 bg-transparent text-sm font-medium text-white placeholder-slate-500 focus:outline-none"
+            class="w-28 bg-transparent text-xs font-medium text-[#18181B] placeholder-[#A1A1AA] focus:outline-none dark:text-[#F3F4F6] dark:placeholder-[#6B7280]"
           />
         </div>
 
+        <!-- System Health Indicator -->
         <button
           id="health-refresh-btn"
           type="button"
-          title="Click to re-check backend services"
-          class="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-surface-900 px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:bg-surface-800"
+          title="Re-check PostgreSQL and Redis status"
+          class="flex items-center gap-2.5 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
         >
-          <span id="health-dot" class="h-2.5 w-2.5 rounded-full bg-slate-500"></span>
-          <span id="health-label">Checking services...</span>
-          <span class="text-slate-600">|</span>
-          <span id="pg-status" class="text-slate-400">PG: --</span>
-          <span id="redis-status" class="text-slate-400">Redis: --</span>
+          <span id="health-dot" class="h-2 w-2 rounded-full bg-[#71717A]"></span>
+          <span id="health-label">Checking</span>
+          <span class="text-[#E2DFD5] dark:text-[#262B36]">|</span>
+          <span id="pg-status" class="font-mono text-[11px]">PG --</span>
+          <span id="redis-status" class="font-mono text-[11px]">Redis --</span>
+        </button>
+
+        <!-- Light / Dark Mode Toggle -->
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          title="Toggle Light / Dark theme"
+          aria-label="Toggle Light / Dark theme"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i id="theme-icon-sun" data-lucide="sun" class="hidden h-4 w-4 text-[#C88E32]"></i>
+          <i id="theme-icon-moon" data-lucide="moon" class="hidden h-4 w-4 text-[#3A4659]"></i>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Main Lobby Content -->
-  <main class="relative z-10 mx-auto max-w-6xl px-6 py-10">
-    <!-- Hero + Quick Join Section -->
-    <section class="mb-10 grid gap-6 lg:grid-cols-3">
-      <div class="rounded-2xl border border-slate-800/90 bg-surface-900/80 p-7 shadow-xl lg:col-span-2">
-        <div class="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-          Checkers Live &bull; WebSocket Rooms Ready
+  <!-- Main Lobby -->
+  <main class="mx-auto max-w-6xl px-6 py-10">
+    <!-- Top Editorial Hero + Room Join -->
+    <section class="mb-10 grid gap-6 lg:grid-cols-12">
+      <div class="flex flex-col justify-between rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-7 dark:border-[#262B36] dark:bg-[#161920] lg:col-span-8 transition-colors duration-200">
+        <div>
+          <div class="inline-flex items-center gap-2 rounded-md border border-[#E2DFD5] bg-[#F5F4F0] px-2.5 py-1 font-mono text-[11px] font-medium text-[#7A6338] dark:border-[#7A6338]/60 dark:bg-[#0F1115] dark:text-[#C88E32]">
+            <span class="h-1.5 w-1.5 rounded-full bg-[#3D6B4F] dark:bg-[#C88E32]"></span>
+            TABLETOP CLUB LOBBY
+          </div>
+          <h2 class="mt-4 font-display text-3xl font-bold tracking-tight text-[#18181B] dark:text-[#F3F4F6] sm:text-4xl">
+            Quiet focus. Real-time play.
+          </h2>
+          <p class="mt-3 max-w-2xl text-sm leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+            Open a private room code for head-to-head play over WebSockets, or test your
+            strategy solo against an engine bot. Live board state is persisted in Redis.
+          </p>
         </div>
-        <h2 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-          Choose your table. Play live or challenge the bot.
-        </h2>
-        <p class="mt-3 max-w-2xl text-sm leading-relaxed text-slate-400">
-          Real-time WebSocket rooms backed by Redis state and PostgreSQL match history.
-          Pick Checkers (Dam), Chess, or Texas Hold'em Poker below to start a match or join a private room code.
-        </p>
-        <div class="mt-6 flex flex-wrap gap-3 text-xs text-slate-400">
-          <span class="rounded-lg border border-slate-800 bg-surface-950/70 px-3 py-1.5">FastAPI + WebSockets</span>
-          <span class="rounded-lg border border-slate-800 bg-surface-950/70 px-3 py-1.5">Redis Live State</span>
-          <span class="rounded-lg border border-slate-800 bg-surface-950/70 px-3 py-1.5">PostgreSQL Leaderboards</span>
+
+        <div class="mt-7 flex flex-wrap items-center gap-6 border-t border-[#E2DFD5] pt-5 text-xs text-[#52525B] dark:border-[#262B36] dark:text-[#9CA3AF]">
+          <div class="flex items-center gap-2">
+            <i data-lucide="radio" class="h-3.5 w-3.5 text-[#7A6338] dark:text-[#C88E32]"></i>
+            <span>WebSocket Sync</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <i data-lucide="cpu" class="h-3.5 w-3.5 text-[#7A6338] dark:text-[#C88E32]"></i>
+            <span>Minimax Bot Engine</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <i data-lucide="database" class="h-3.5 w-3.5 text-[#7A6338] dark:text-[#C88E32]"></i>
+            <span>Redis Live State</span>
+          </div>
         </div>
       </div>
 
-      <!-- Join by Room Code Card -->
-      <div class="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-surface-900/80 p-7 shadow-xl">
+      <!-- Join by Room Code -->
+      <div class="flex flex-col justify-between rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-7 dark:border-[#262B36] dark:bg-[#161920] lg:col-span-4 transition-colors duration-200">
         <div>
-          <h3 class="text-base font-semibold text-white">Join with Room Code</h3>
-          <p class="mt-1 text-xs text-slate-400">
-            Have an invite code from a friend? Enter the 6-character code to enter their lobby.
+          <div class="flex items-center justify-between">
+            <h3 class="font-display text-base font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+              Join by Room Code
+            </h3>
+            <i data-lucide="hash" class="h-4 w-4 text-[#71717A] dark:text-[#9CA3AF]"></i>
+          </div>
+          <p class="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+            Enter a 6-character invite code to step directly into an active table.
           </p>
+
           <form id="join-room-form" class="mt-5 space-y-3">
             <input
               id="room-code-input"
               type="text"
               maxlength="6"
-              placeholder="e.g. A7K9P2"
-              class="w-full rounded-xl border border-slate-700 bg-surface-950 px-4 py-2.5 text-center font-mono text-base uppercase tracking-[0.25em] text-white placeholder-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              placeholder="A7K9P2"
+              class="w-full rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-4 py-2.5 text-center font-mono text-base font-medium uppercase tracking-[0.28em] text-[#18181B] placeholder-[#A1A1AA] transition focus:border-[#7A6338] focus:outline-none dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#F3F4F6] dark:placeholder-[#4B5563]"
             />
             <button
               type="submit"
-              class="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 active:scale-[0.99]"
+              class="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E5E7EB] px-4 py-2.5 text-sm font-semibold text-[#18181B] transition hover:bg-[#D5D8DF] active:translate-y-px dark:bg-[#2B3240] dark:text-[#F3F4F6] dark:hover:bg-[#353D4E]"
             >
-              Join Room
+              <i data-lucide="log-in" class="h-4 w-4"></i>
+              <span>Join Room</span>
             </button>
           </form>
         </div>
-        <p class="mt-4 text-[11px] text-slate-500">
-          Enter any active 6-character code to jump directly into the game room.
+
+        <p class="mt-4 text-[11px] text-[#71717A] dark:text-[#6B7280]">
+          Codes are case-insensitive and valid while the table remains active.
         </p>
       </div>
     </section>
 
-    <!-- Games Grid -->
+    <!-- Game Catalog -->
     <section>
-      <div class="mb-5 flex items-center justify-between">
+      <div class="mb-5 flex items-center justify-between border-b border-[#E2DFD5] pb-3.5 dark:border-[#262B36]">
         <div>
-          <h3 class="text-xl font-semibold text-white">Available Games</h3>
-          <p class="text-xs text-slate-400">Select Online Multiplayer or Single Player vs. Bot</p>
+          <h3 class="font-display text-lg font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+            Tabletop Catalog
+          </h3>
+          <p class="text-xs text-[#52525B] dark:text-[#9CA3AF]">
+            Select a game to open a private room or play solo vs. bot
+          </p>
         </div>
-        <span id="games-count" class="rounded-lg border border-slate-800 bg-surface-900 px-3 py-1 text-xs text-slate-400">
-          Loading catalog...
+        <span
+          id="games-count"
+          class="rounded-md border border-[#E2DFD5] bg-[#FFFFFF] px-2.5 py-1 font-mono text-[11px] text-[#52525B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF]"
+        >
+          Loading...
         </span>
       </div>
 
-      <div id="games-grid" class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div id="games-grid" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         <!-- Populated dynamically from /api/lobby/games -->
       </div>
     </section>
   </main>
 
-  <!-- Toast Banner -->
+  <!-- Toast Notification -->
   <div
     id="toast"
-    class="pointer-events-none fixed bottom-6 right-6 z-50 translate-y-4 rounded-xl border border-slate-700 bg-surface-800/95 px-4 py-3 text-sm text-slate-100 opacity-0 shadow-2xl backdrop-blur transition-all duration-200"
+    class="pointer-events-none fixed bottom-6 right-6 z-50 translate-y-4 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-4 py-2.5 text-xs font-medium text-[#18181B] opacity-0 shadow-lg transition-all duration-200 dark:border-[#262B36] dark:bg-[#161920] dark:text-[#F3F4F6]"
     role="status"
     aria-live="polite"
   ></div>
 
   <script>
-    const ACCENT_STYLES = {
-      emerald: {
-        badge: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-        button: 'bg-emerald-600 hover:bg-emerald-500',
-        ring: 'hover:border-emerald-500/40',
-        iconBg: 'bg-emerald-500/15 text-emerald-400',
-      },
-      indigo: {
-        badge: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300',
-        button: 'bg-indigo-600 hover:bg-indigo-500',
-        ring: 'hover:border-indigo-500/40',
-        iconBg: 'bg-indigo-500/15 text-indigo-400',
-      },
-      amber: {
-        badge: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-        button: 'bg-amber-600 hover:bg-amber-500',
-        ring: 'hover:border-amber-500/40',
-        iconBg: 'bg-amber-500/15 text-amber-400',
-      },
+    // Custom inline SVG tabletop graphics
+    const TABLETOP_SVGS = {
+      checkers: `
+        <svg class="h-7 w-7" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <!-- Bottom stacked checker disc -->
+          <ellipse cx="18" cy="24" rx="11" ry="4.5" class="fill-[#3D6B4F]/25 stroke-[#3D6B4F] dark:fill-[#3D6B4F]/35 dark:stroke-[#6FA883]" stroke-width="1.6"/>
+          <path d="M7 20.5v3.5c0 2.5 4.9 4.5 11 4.5s11-2 11-4.5v-3.5" class="stroke-[#3D6B4F] dark:stroke-[#6FA883]" stroke-width="1.6"/>
+          <!-- Top stacked checker disc -->
+          <ellipse cx="18" cy="18.5" rx="11" ry="4.5" class="fill-[#F5F4F0] stroke-[#3D6B4F] dark:fill-[#161920] dark:stroke-[#6FA883]" stroke-width="1.6"/>
+          <path d="M7 14.5v4c0 2.5 4.9 4.5 11 4.5s11-2 11-4.5v-4" class="stroke-[#3D6B4F] dark:stroke-[#6FA883]" stroke-width="1.6"/>
+          <ellipse cx="18" cy="14.5" rx="11" ry="4.5" class="fill-[#3D6B4F]/20 stroke-[#3D6B4F] dark:fill-[#3D6B4F]/35 dark:stroke-[#6FA883]" stroke-width="1.6"/>
+          <ellipse cx="18" cy="14.5" rx="6.2" ry="2.4" class="stroke-[#3D6B4F] dark:stroke-[#6FA883]" stroke-width="1.2" opacity="0.8"/>
+        </svg>
+      `,
+      chess: `
+        <svg class="h-7 w-7" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <!-- Detailed Staunton Chess Knight -->
+          <path d="M10.5 29h15" class="stroke-[#3A4659] dark:stroke-[#8FA1BD]" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M12 29l1.2-4.2c1.2-3.4 4.1-5.1 4.6-7.8-1.9.4-3.6 1.5-5.1 1.6-1.4.1-2.5-.9-2.2-2.2.3-1.4 2.1-3.4 4.2-5.4l.4-3.3 2.7 1.8c2.6-.7 5.6.3 7.3 2.9 1.7 2.6 2 6.8.7 12.4l.7 4.2H12z" class="fill-[#3A4659]/15 stroke-[#3A4659] dark:fill-[#3A4659]/35 dark:stroke-[#8FA1BD]" stroke-width="1.6" stroke-linejoin="round"/>
+          <circle cx="15.8" cy="12.2" r="1" class="fill-[#3A4659] dark:fill-[#8FA1BD]"/>
+          <path d="M21.8 11.8c1.4 2.1 1.7 5.3.9 8.7" class="stroke-[#3A4659] dark:stroke-[#8FA1BD]" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>
+        </svg>
+      `,
+      poker: `
+        <svg class="h-7 w-7" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <!-- Back Card (King) -->
+          <g transform="rotate(-10 14 19)">
+            <rect x="7" y="7" width="13.5" height="19" rx="2.2" class="fill-[#F5F4F0] stroke-[#7A6338] dark:fill-[#0F1115] dark:stroke-[#C88E32]" stroke-width="1.5"/>
+            <text x="9.3" y="13.2" font-family="JetBrains Mono, monospace" font-size="5.5" font-weight="700" class="fill-[#7A6338] dark:fill-[#C88E32]">K</text>
+          </g>
+          <!-- Front Card (Ace of Spades) -->
+          <g transform="rotate(8 22 18)">
+            <rect x="14.5" y="8" width="14" height="19.5" rx="2.2" class="fill-[#FFFFFF] stroke-[#C88E32] dark:fill-[#161920] dark:stroke-[#C88E32]" stroke-width="1.6"/>
+            <text x="16.8" y="14.2" font-family="JetBrains Mono, monospace" font-size="5.5" font-weight="700" class="fill-[#18181B] dark:fill-[#F3F4F6]">A</text>
+            <path d="M21.5 16c-1.8 2-3 3.1-3 4.3a1.7 1.7 0 003 1.1 1.7 1.7 0 003-1.1c0-1.2-1.2-2.3-3-4.3zm-.5 5.4l-.8 1.8h2.6l-.8-1.8h-1z" class="fill-[#C88E32]"/>
+          </g>
+        </svg>
+      `,
     };
 
-    const GAME_ICONS = {
-      checkers: `<svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg>`,
-      chess: `<svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 20h8M9 17h6l-1-6 2-3-2-3-2 2-2-2-2 3 2 3-1 6z"/></svg>`,
-      poker: `<svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l6 7a5 5 0 01-6 7.5A5 5 0 016 10l6-7zm0 14.5V21m-3 0h6"/></svg>`,
+    const CREATE_BUTTON_STYLES = {
+      checkers: 'bg-[#3D6B4F] text-[#F5F4F0] hover:bg-[#335A42]',
+      chess: 'bg-[#3A4659] text-[#F5F4F0] hover:bg-[#303A4A]',
+      poker: 'bg-[#C88E32] text-[#0F1115] hover:bg-[#B47E28]',
     };
+
+    function syncThemeIcons() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const sun = document.getElementById('theme-icon-sun');
+      const moon = document.getElementById('theme-icon-moon');
+      if (isDark) {
+        sun.classList.remove('hidden');
+        moon.classList.add('hidden');
+      } else {
+        sun.classList.add('hidden');
+        moon.classList.remove('hidden');
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('gamehub_theme', isDark ? 'dark' : 'light');
+      syncThemeIcons();
+    }
 
     let toastTimer = null;
-
     function showToast(message) {
       const toast = document.getElementById('toast');
       toast.textContent = message;
       toast.classList.remove('opacity-0', 'translate-y-4');
       toast.classList.add('opacity-100', 'translate-y-0');
-
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
         toast.classList.remove('opacity-100', 'translate-y-0');
         toast.classList.add('opacity-0', 'translate-y-4');
       }, 3200);
-    }
-
-    function getPlayerName() {
-      const input = document.getElementById('player-name');
-      return input.value.trim() || 'Guest_01';
     }
 
     function initPlayerName() {
@@ -223,63 +303,87 @@
         const pgUp = data.services?.postgres?.status === 'up';
         const redisUp = data.services?.redis?.status === 'up';
 
-        pgStatus.textContent = `PG: ${pgUp ? 'UP' : 'DOWN'}`;
-        pgStatus.className = pgUp ? 'text-emerald-400' : 'text-rose-400';
+        pgStatus.textContent = `PG ${pgUp ? 'UP' : 'DOWN'}`;
+        pgStatus.className = `font-mono text-[11px] ${pgUp ? 'text-[#3D6B4F] dark:text-[#589970]' : 'text-[#A84438]'}`;
 
-        redisStatus.textContent = `Redis: ${redisUp ? 'UP' : 'DOWN'}`;
-        redisStatus.className = redisUp ? 'text-emerald-400' : 'text-rose-400';
+        redisStatus.textContent = `Redis ${redisUp ? 'UP' : 'DOWN'}`;
+        redisStatus.className = `font-mono text-[11px] ${redisUp ? 'text-[#3D6B4F] dark:text-[#589970]' : 'text-[#A84438]'}`;
 
         if (res.ok && data.status === 'ok') {
-          dot.className = 'h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]';
-          label.textContent = 'System Healthy';
+          dot.className = 'h-2 w-2 rounded-full bg-[#3D6B4F] dark:bg-[#589970]';
+          label.textContent = 'Healthy';
         } else {
-          dot.className = 'h-2.5 w-2.5 rounded-full bg-amber-400';
-          label.textContent = 'System Degraded';
+          dot.className = 'h-2 w-2 rounded-full bg-[#C88E32]';
+          label.textContent = 'Degraded';
         }
       } catch (_err) {
-        dot.className = 'h-2.5 w-2.5 rounded-full bg-rose-500';
+        dot.className = 'h-2 w-2 rounded-full bg-[#A84438]';
         label.textContent = 'Offline';
-        pgStatus.textContent = 'PG: --';
-        redisStatus.textContent = 'Redis: --';
+        pgStatus.textContent = 'PG --';
+        redisStatus.textContent = 'Redis --';
       }
     }
 
     function renderGames(games) {
       const grid = document.getElementById('games-grid');
       const count = document.getElementById('games-count');
-      count.textContent = `${games.length} Games Ready in Hub`;
+      const availableCount = games.filter((g) => g.status === 'available').length;
+      count.textContent = `${availableCount}/${games.length} Live`;
 
       grid.innerHTML = games.map((game) => {
-        const theme = ACCENT_STYLES[game.accent] || ACCENT_STYLES.indigo;
-        const icon = GAME_ICONS[game.id] || '';
+        const svgGraphic = TABLETOP_SVGS[game.id] || '';
+        const isAvailable = game.status === 'available';
         const playerRange =
           game.min_players === game.max_players
             ? `${game.min_players} Players`
             : `${game.min_players}-${game.max_players} Players`;
 
-        const statusText = game.status === 'available' ? 'Playable Now' : 'Coming Soon';
+        const cardBorder = isAvailable
+          ? 'border-[#7A6338] dark:border-[#7A6338]'
+          : 'border-[#E2DFD5] dark:border-[#262B36]';
+
+        const badgeClass = isAvailable
+          ? 'border-[#7A6338]/60 bg-[#C88E32]/10 text-[#7A6338] dark:text-[#C88E32]'
+          : 'border-[#E2DFD5] bg-[#F5F4F0] text-[#71717A] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#6B7280]';
+
+        const statusText = isAvailable ? 'Playable' : 'Coming Soon';
+
+        const createBtnStyle = CREATE_BUTTON_STYLES[game.id] || 'bg-[#2B3240] text-[#F3F4F6]';
+        const createBtnFinal = isAvailable
+          ? createBtnStyle
+          : `${createBtnStyle} opacity-65 hover:opacity-85`;
+
+        const botBtnFinal = isAvailable
+          ? 'bg-[#A84438] text-[#F5F4F0] hover:bg-[#91392E]'
+          : 'bg-[#A84438]/65 text-[#F5F4F0] hover:bg-[#A84438]/85';
 
         return `
-          <article class="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-surface-900/80 p-6 shadow-xl transition ${theme.ring}">
+          <article class="flex flex-col justify-between rounded-xl border ${cardBorder} bg-[#FFFFFF] p-6 transition-colors duration-200 dark:bg-[#161920]">
             <div>
               <div class="flex items-start justify-between gap-3">
-                <div class="flex h-12 w-12 items-center justify-center rounded-xl ${theme.iconBg}">
-                  ${icon}
+                <div class="flex h-12 w-12 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] dark:border-[#262B36] dark:bg-[#0F1115]">
+                  ${svgGraphic}
                 </div>
-                <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${theme.badge}">
+                <span class="rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium ${badgeClass}">
                   ${statusText}
                 </span>
               </div>
 
-              <h4 class="mt-4 text-xl font-semibold text-white">${game.name}</h4>
-              <p class="text-xs font-medium text-slate-400">${game.subtitle}</p>
-              <p class="mt-3 text-sm leading-relaxed text-slate-300/90">${game.description}</p>
+              <h4 class="mt-4 font-display text-lg font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+                ${game.name}
+              </h4>
+              <p class="mt-0.5 text-xs font-medium text-[#71717A] dark:text-[#9CA3AF]">
+                ${game.subtitle}
+              </p>
+              <p class="mt-3 text-sm leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+                ${game.description}
+              </p>
             </div>
 
-            <div class="mt-6 border-t border-slate-800/80 pt-4">
-              <div class="mb-4 flex items-center justify-between text-xs text-slate-400">
+            <div class="mt-6 border-t border-[#E2DFD5] pt-4 dark:border-[#262B36]">
+              <div class="mb-4 flex items-center justify-between font-mono text-[11px] text-[#71717A] dark:text-[#6B7280]">
                 <span>${playerRange}</span>
-                <span>Online &bull; vs. Bot</span>
+                <span>Room / Bot</span>
               </div>
               <div class="grid grid-cols-2 gap-2.5">
                 <button
@@ -288,9 +392,10 @@
                   data-game="${game.name}"
                   data-status="${game.status}"
                   data-mode="multiplayer"
-                  class="game-action-btn rounded-xl px-3 py-2 text-xs font-semibold text-white transition ${theme.button}"
+                  class="game-action-btn flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${createBtnFinal}"
                 >
-                  Create Room
+                  <i data-lucide="users" class="h-3.5 w-3.5"></i>
+                  <span>Create Room</span>
                 </button>
                 <button
                   type="button"
@@ -298,15 +403,18 @@
                   data-game="${game.name}"
                   data-status="${game.status}"
                   data-mode="bot"
-                  class="game-action-btn rounded-xl border border-slate-700 bg-surface-800 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-surface-700"
+                  class="game-action-btn flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${botBtnFinal}"
                 >
-                  Play vs. Bot
+                  <i data-lucide="cpu" class="h-3.5 w-3.5"></i>
+                  <span>Play vs. Bot</span>
                 </button>
               </div>
             </div>
           </article>
         `;
       }).join('');
+
+      lucide.createIcons();
 
       document.querySelectorAll('.game-action-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -315,7 +423,7 @@
           const isAvailable = btn.dataset.status === 'available';
 
           if (!isAvailable) {
-            showToast(`${gameName} is coming in an upcoming step!`);
+            showToast(`${gameName} is scheduled for an upcoming step.`);
             return;
           }
 
@@ -337,13 +445,15 @@
         const games = await res.json();
         renderGames(games);
       } catch (_err) {
-        document.getElementById('games-count').textContent = 'Catalog unavailable';
+        document.getElementById('games-count').textContent = 'Unavailable';
       }
     }
 
+    document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
+
     document.getElementById('health-refresh-btn').addEventListener('click', () => {
       refreshHealth();
-      showToast('Refreshed PostgreSQL and Redis health status.');
+      showToast('Refreshed PostgreSQL and Redis status.');
     });
 
     document.getElementById('join-room-form').addEventListener('submit', async (event) => {
@@ -369,6 +479,8 @@
       }
     });
 
+    lucide.createIcons();
+    syncThemeIcons();
     initPlayerName();
     refreshHealth();
     loadGames();
