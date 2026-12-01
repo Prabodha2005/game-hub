@@ -20,6 +20,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="/static/js/sound.js"></script>
+  <script src="/static/js/identity.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -34,6 +35,60 @@
       },
     };
   </script>
+  <style>
+    @keyframes omiFromBottom {
+      0% { opacity: 0; transform: translateY(28px) scale(0.9); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes omiFromTop {
+      0% { opacity: 0; transform: translateY(-28px) scale(0.9); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes omiFromLeft {
+      0% { opacity: 0; transform: translateX(-28px) scale(0.9); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes omiFromRight {
+      0% { opacity: 0; transform: translateX(28px) scale(0.9); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes omiSweepBottom {
+      0% { opacity: 1; transform: translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateY(42px) scale(0.84); }
+    }
+    @keyframes omiSweepTop {
+      0% { opacity: 1; transform: translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateY(-42px) scale(0.84); }
+    }
+    @keyframes omiSweepLeft {
+      0% { opacity: 1; transform: translateX(0) scale(1); }
+      100% { opacity: 0; transform: translateX(-42px) scale(0.84); }
+    }
+    @keyframes omiSweepRight {
+      0% { opacity: 1; transform: translateX(0) scale(1); }
+      100% { opacity: 0; transform: translateX(42px) scale(0.84); }
+    }
+    @keyframes omiHandDeal {
+      0% { opacity: 0; transform: translateY(12px) scale(0.94); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .omi-enter-bottom { animation: omiFromBottom 400ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .omi-enter-top { animation: omiFromTop 400ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .omi-enter-left { animation: omiFromLeft 400ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .omi-enter-right { animation: omiFromRight 400ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .omi-sweep-bottom { animation: omiSweepBottom 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .omi-sweep-top { animation: omiSweepTop 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .omi-sweep-left { animation: omiSweepLeft 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .omi-sweep-right { animation: omiSweepRight 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .omi-hand-deal { animation: omiHandDeal 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .omi-hand-card {
+      transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 350ms cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .omi-hand-card-playable:hover {
+      transform: translateY(-6px);
+    }
+  </style>
 </head>
 <body class="min-h-screen bg-[#F5F4F0] text-[#18181B] dark:bg-[#0F1115] dark:text-[#F3F4F6] font-sans antialiased transition-colors duration-200 selection:bg-[#C88E32]/25">
   <!-- Top Bar -->
@@ -75,6 +130,8 @@
             placeholder="Guest_01"
             class="w-28 bg-transparent text-xs font-medium text-[#18181B] placeholder-[#A1A1AA] focus:outline-none dark:text-[#F3F4F6] dark:placeholder-[#6B7280]"
           />
+          <i id="player-edit-icon" data-lucide="pencil" class="h-3 w-3 text-[#71717A] dark:text-[#9CA3AF]"></i>
+          <i id="player-verified-icon" data-lucide="badge-check" class="hidden h-3.5 w-3.5 text-[#3D6B4F] dark:text-[#C88E32]" title="Signed-in account"></i>
         </div>
 
         <!-- WebSocket Status -->
@@ -457,6 +514,11 @@
       prevPhase: null,
       prevTrickCount: 0,
       prevRound: 0,
+      animatedTrickKeys: new Set(),
+      prevHandSignature: '',
+      prevResolving: false,
+      lastResolvingTrick: null,
+      sweepTimer: null,
     };
 
     const SUIT_META = {
@@ -478,16 +540,18 @@
       return `<svg class="${size}" viewBox="0 0 24 24" aria-hidden="true">${paths[c] || ''}</svg>`;
     }
 
-    function renderCardSvg(cardCode, { size = 'md', playable = false, dimmed = false } = {}) {
+    function renderCardSvg(cardCode, { size = 'md', playable = false, dimmed = false, highlight = false, extraClass = '' } = {}) {
       const dims = size === 'sm' ? 'h-14 w-10' : 'h-20 w-14 sm:h-24 sm:w-[68px]';
       const dimClass = dimmed ? 'opacity-45 cursor-not-allowed' : '';
       const interactiveClass = playable
-        ? 'cursor-pointer ring-2 ring-[#C88E32] hover:-translate-y-1.5 transition-transform duration-150 shadow-lg'
+        ? 'cursor-pointer ring-2 ring-[#C88E32] omi-hand-card omi-hand-card-playable shadow-lg'
+        : highlight
+        ? 'ring-2 ring-[#C88E32] scale-105 shadow-lg transition-transform duration-300'
         : 'shadow-md';
 
       if (cardCode === '??') {
         return `
-          <svg class="${dims} rounded-lg shrink-0 shadow" viewBox="0 0 60 84" aria-label="Hidden card">
+          <svg class="${dims} ${extraClass} rounded-lg shrink-0 shadow" viewBox="0 0 60 84" aria-label="Hidden card">
             <rect x="1" y="1" width="58" height="82" rx="6" fill="#161920" stroke="#7A6338" stroke-width="1.5"/>
             <rect x="6" y="6" width="48" height="72" rx="4" fill="#0F1115" stroke="#262B36" stroke-width="1"/>
             <path d="M30 22 L40 42 L30 62 L20 42 Z" fill="none" stroke="#7A6338" stroke-width="1.4"/>
@@ -515,7 +579,7 @@
       };
 
       return `
-        <svg class="${dims} ${dimClass} ${interactiveClass} rounded-lg shrink-0" viewBox="0 0 60 84" aria-label="${rankLabel}${suitChar}">
+        <svg class="${dims} ${dimClass} ${interactiveClass} ${extraClass} rounded-lg shrink-0" viewBox="0 0 60 84" aria-label="${rankLabel}${suitChar}">
           <rect x="1" y="1" width="58" height="82" rx="6" fill="#FFFFFF" stroke="#D4D0C5" stroke-width="1.5"/>
           <text x="7.5" y="16" font-family="Space Grotesk, sans-serif" font-size="${rankLabel === '10' ? '11.5' : '13'}" font-weight="700" fill="${color}">${rankLabel}</text>
           ${miniSuit[suitChar] || ''}
@@ -560,19 +624,18 @@
     }
 
     function getPlayerName() {
+      if (window.PlayerIdentity) return PlayerIdentity.getPlayerName();
       return document.getElementById('player-name').value.trim() || 'Guest_01';
     }
 
     function initPlayerInput() {
-      const input = document.getElementById('player-name');
-      const saved = localStorage.getItem('gamehub_player_name');
-      if (saved) input.value = saved;
-      input.addEventListener('change', () => {
-        const cleaned = input.value.trim();
-        if (cleaned) {
-          localStorage.setItem('gamehub_player_name', cleaned);
+      PlayerIdentity.init({
+        onNameChange: (cleaned) => {
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            sendWs({ type: 'update_name', name: cleaned });
+          }
           showToast(`Player handle saved as "${cleaned}"`);
-        }
+        },
       });
     }
 
@@ -671,7 +734,7 @@
           if (rw === 'draw') SoundFX.playDraw();
           else if (me && me.team === rw) SoundFX.playWin();
           else SoundFX.playLose();
-        } else if (curTrickCount !== state.prevTrickCount) {
+        } else if (curTrickCount > state.prevTrickCount) {
           SoundFX.playMove();
         }
       }
@@ -689,6 +752,11 @@
       state.prevPhase = state.room?.game_state?.phase ?? null;
       state.prevTrickCount = (state.room?.game_state?.current_trick || []).length;
       state.prevRound = state.room?.game_state?.round_number ?? 0;
+      state.animatedTrickKeys.clear();
+      state.prevHandSignature = '';
+      state.prevResolving = Boolean(state.room?.game_state?.resolving_trick);
+      state.lastResolvingTrick = null;
+      clearTimeout(state.sweepTimer);
 
       window.history.replaceState({}, '', `/omi?room=${state.roomCode}`);
       showGameView();
@@ -768,9 +836,12 @@
         `;
       }
 
-      const isTurn = gs.turn_seat === player.seat && ['trump_selection', 'playing'].includes(gs.phase);
+      const isTurn = !gs.resolving_trick && gs.turn_seat === player.seat && ['trump_selection', 'playing'].includes(gs.phase);
+      const isTrickWinner = Boolean(gs.resolving_trick && gs.trick_winner_seat === player.seat);
       const isCaller = gs.trump_caller_seat === player.seat && gs.round_number > 0;
-      const borderClass = isTurn
+      const borderClass = isTrickWinner
+        ? 'border-[#C88E32] ring-2 ring-[#C88E32]/60'
+        : isTurn
         ? 'border-[#7A6338] ring-1 ring-[#C88E32]/50'
         : 'border-[#E2DFD5] dark:border-[#262B36]';
 
@@ -786,13 +857,16 @@
         : 'bg-[#A84438]';
 
       return `
-        <div class="rounded-xl border ${borderClass} bg-[#FFFFFF] p-3 text-center dark:bg-[#161920] transition-colors duration-200">
+        <div class="rounded-xl border ${borderClass} bg-[#FFFFFF] p-3 text-center dark:bg-[#161920] transition-all duration-300">
           <div class="flex items-center justify-between gap-1">
             <div class="flex items-center gap-1.5 min-w-0">
               <span class="h-1.5 w-1.5 shrink-0 rounded-full ${statusDot}"></span>
               <span class="truncate font-display text-xs font-semibold text-[#18181B] dark:text-[#F3F4F6]">${player.name}</span>
             </div>
-            ${isCaller ? '<span class="rounded bg-[#C88E32] px-1 font-mono text-[9px] font-bold text-[#0F1115]" title="Trump Caller">TRUMP</span>' : ''}
+            <div class="flex items-center gap-1 shrink-0">
+              ${isTrickWinner ? '<span class="rounded bg-[#C88E32] px-1 font-mono text-[9px] font-bold text-[#0F1115]">TRICK</span>' : ''}
+              ${isCaller ? '<span class="rounded bg-[#C88E32] px-1 font-mono text-[9px] font-bold text-[#0F1115]" title="Trump Caller">TRUMP</span>' : ''}
+            </div>
           </div>
           <div class="mt-1 flex items-center justify-between font-mono text-[10px]">
             <span class="${teamStyle} font-semibold">Team ${player.team}</span>
@@ -832,17 +906,84 @@
         gs.round_number > 0 ? `Round ${gs.round_number} • Trick ${gs.trick_number || 0}/8` : 'Lobby';
 
       // Central 4-card trick slots
-      const trickBySeat = new Map((gs.current_trick || []).map((t) => [t.seat, t.card]));
-      const renderSlot = (slotId, seatIdx) => {
-        const card = trickBySeat.get(seatIdx);
-        document.getElementById(slotId).innerHTML = card
-          ? renderCardSvg(card, { size: 'sm' })
-          : `<div class="h-14 w-10 rounded-lg border border-dashed border-[#7A6338]/40 bg-[#0F1115]/20"></div>`;
+      clearTimeout(state.sweepTimer);
+      const emptySlotHtml = '<div class="h-14 w-10 rounded-lg border border-dashed border-[#7A6338]/40 bg-[#0F1115]/20"></div>';
+      const currentTrick = gs.current_trick || [];
+      const trickBySeat = new Map(currentTrick.map((t) => [t.seat, t.card]));
+
+      const seatDirection = (seatIdx) => {
+        if (seatIdx === mySeat) return 'bottom';
+        if (seatIdx === leftSeat) return 'left';
+        if (seatIdx === topSeat) return 'top';
+        return 'right';
       };
-      renderSlot('trick-slot-bottom', mySeat);
-      renderSlot('trick-slot-left', leftSeat);
-      renderSlot('trick-slot-top', topSeat);
-      renderSlot('trick-slot-right', rightSeat);
+
+      const renderEmptySlots = () => {
+        ['trick-slot-bottom', 'trick-slot-left', 'trick-slot-top', 'trick-slot-right'].forEach((slotId) => {
+          const el = document.getElementById(slotId);
+          if (el) el.innerHTML = emptySlotHtml;
+        });
+      };
+
+      if (gs.resolving_trick && currentTrick.length > 0) {
+        state.lastResolvingTrick = {
+          cards: currentTrick.map((t) => ({ ...t })),
+          winnerSeat: gs.trick_winner_seat,
+        };
+      }
+
+      if (currentTrick.length === 0 && state.prevResolving && !gs.resolving_trick && state.lastResolvingTrick) {
+        const swept = state.lastResolvingTrick;
+        state.lastResolvingTrick = null;
+        state.animatedTrickKeys.clear();
+        const winnerDir = seatDirection(swept.winnerSeat ?? mySeat);
+        const sweepMap = new Map(swept.cards.map((t) => [t.seat, t.card]));
+
+        const renderSweptSlot = (slotId, seatIdx) => {
+          const card = sweepMap.get(seatIdx);
+          document.getElementById(slotId).innerHTML = card
+            ? renderCardSvg(card, {
+                size: 'sm',
+                highlight: swept.winnerSeat === seatIdx,
+                extraClass: `omi-sweep-${winnerDir}`,
+              })
+            : emptySlotHtml;
+        };
+        renderSweptSlot('trick-slot-bottom', mySeat);
+        renderSweptSlot('trick-slot-left', leftSeat);
+        renderSweptSlot('trick-slot-top', topSeat);
+        renderSweptSlot('trick-slot-right', rightSeat);
+
+        state.sweepTimer = setTimeout(() => {
+          renderEmptySlots();
+        }, 350);
+      } else {
+        if (currentTrick.length === 0) {
+          state.animatedTrickKeys.clear();
+          state.lastResolvingTrick = null;
+        }
+        const renderSlot = (slotId, seatIdx, dir) => {
+          const card = trickBySeat.get(seatIdx);
+          if (!card) {
+            document.getElementById(slotId).innerHTML = emptySlotHtml;
+            return;
+          }
+          const key = `${gs.round_number || 0}:${gs.trick_number || 0}:${seatIdx}:${card}`;
+          const isNewCard = !state.animatedTrickKeys.has(key);
+          state.animatedTrickKeys.add(key);
+          const isWinningCard = Boolean(gs.resolving_trick && gs.trick_winner_seat === seatIdx);
+          document.getElementById(slotId).innerHTML = renderCardSvg(card, {
+            size: 'sm',
+            highlight: isWinningCard,
+            extraClass: isNewCard ? `omi-enter-${dir}` : '',
+          });
+        };
+        renderSlot('trick-slot-bottom', mySeat, 'bottom');
+        renderSlot('trick-slot-left', leftSeat, 'left');
+        renderSlot('trick-slot-top', topSeat, 'top');
+        renderSlot('trick-slot-right', rightSeat, 'right');
+      }
+      state.prevResolving = Boolean(gs.resolving_trick);
 
       // Trump Picker Modal (only shown to the designated Trump caller)
       const trumpModal = document.getElementById('trump-picker-modal');
@@ -895,6 +1036,9 @@
         document.getElementById('center-restart-btn').addEventListener('click', () => {
           sendWs({ type: 'restart' });
         });
+      } else if (gs.resolving_trick) {
+        const trickWinner = bySeat.get(gs.trick_winner_seat);
+        statusText.textContent = `${trickWinner?.name || 'Winner'} takes the trick...`;
       } else {
         const turnPlayer = bySeat.get(gs.turn_seat);
         statusText.textContent =
@@ -908,29 +1052,46 @@
         const myTeam = me.team || 'A';
         document.getElementById('my-name-label').textContent = me.name;
         document.getElementById('my-team-badge').textContent = `TEAM ${myTeam} (YOU)`;
-        const isMyTurn = gs.turn_seat === mySeat && gs.phase === 'playing';
+        const isMyTurn = !gs.resolving_trick && gs.turn_seat === mySeat && gs.phase === 'playing';
+        const isMyTrickWin = Boolean(gs.resolving_trick && gs.trick_winner_seat === mySeat);
         const legalSet = new Set(gs.legal_cards || []);
 
-        document.getElementById('my-turn-hint').textContent = isMyTurn
+        document.getElementById('my-turn-hint').textContent = isMyTrickWin
+          ? 'Trick won!'
+          : gs.resolving_trick
+          ? 'Resolving trick...'
+          : isMyTurn
           ? (gs.current_trick?.length ? 'Follow suit if held' : 'Lead any card')
           : gs.phase === 'trump_selection' && gs.turn_seat === mySeat
           ? 'Inspecting initial 4 cards'
           : 'Waiting';
 
         const handPanel = document.getElementById('my-hand-panel');
-        handPanel.className = isMyTurn || (gs.phase === 'trump_selection' && gs.turn_seat === mySeat)
-          ? 'rounded-xl border border-[#7A6338] bg-[#FFFFFF] p-4 dark:bg-[#161920] transition-colors duration-200'
-          : 'rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-4 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200';
+        handPanel.className = isMyTrickWin
+          ? 'rounded-xl border border-[#C88E32] ring-2 ring-[#C88E32]/50 bg-[#FFFFFF] p-4 dark:bg-[#161920] transition-all duration-300'
+          : isMyTurn || (gs.phase === 'trump_selection' && gs.turn_seat === mySeat)
+          ? 'rounded-xl border border-[#7A6338] bg-[#FFFFFF] p-4 dark:bg-[#161920] transition-all duration-300'
+          : 'rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-4 dark:border-[#262B36] dark:bg-[#161920] transition-all duration-300';
 
         const cardsRow = document.getElementById('my-cards-row');
         const hand = me.hand || [];
+        const handSignature = `${gs.round_number || 0}:${gs.phase}:${hand.length}`;
+        const prevLen = state.prevHandSignature ? Number(state.prevHandSignature.split(':').pop()) || 0 : 0;
+        const animateDeal = Boolean(
+          hand.length > 0 &&
+          state.prevHandSignature !== handSignature &&
+          (hand.length > prevLen || !state.prevHandSignature)
+        );
+        state.prevHandSignature = handSignature;
+
         if (!hand.length) {
           cardsRow.innerHTML = '<span class="font-mono text-xs text-[#71717A] dark:text-[#6B7280]">No cards in hand.</span>';
         } else {
           cardsRow.innerHTML = hand
-            .map((card) => {
+            .map((card, idx) => {
               const playable = isMyTurn && legalSet.has(card);
               const dimmed = isMyTurn && !playable;
+              const dealAnimClass = animateDeal && idx >= prevLen ? 'omi-hand-deal' : '';
               return `
                 <button
                   type="button"
@@ -938,7 +1099,7 @@
                   ${playable ? '' : 'disabled'}
                   class="hand-card-btn focus:outline-none"
                 >
-                  ${renderCardSvg(card, { size: 'md', playable, dimmed })}
+                  ${renderCardSvg(card, { size: 'md', playable, dimmed, extraClass: dealAnimClass })}
                 </button>
               `;
             })

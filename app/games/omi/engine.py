@@ -147,6 +147,8 @@ def create_initial_state(
         "lead_seat": None,
         "turn_seat": None,
         "current_trick": [],
+        "resolving_trick": False,
+        "trick_winner_seat": None,
         "last_trick": None,
         "tricks_won": {"A": 0, "B": 0},
         "tokens": {"A": 0, "B": 0},
@@ -250,6 +252,8 @@ def start_round(state: dict[str, Any]) -> dict[str, Any]:
     next_state["lead_seat"] = None
     next_state["turn_seat"] = caller_seat
     next_state["current_trick"] = []
+    next_state["resolving_trick"] = False
+    next_state["trick_winner_seat"] = None
     next_state["last_trick"] = None
     next_state["tricks_won"] = {"A": 0, "B": 0}
     next_state["round_summary"] = None
@@ -318,7 +322,7 @@ def select_trump(
 
 def get_legal_cards(state: dict[str, Any], player_id: str | None) -> list[str]:
     """Return the list of legal playable card codes for player_id on their turn."""
-    if state.get("phase") != "playing" or not player_id:
+    if state.get("phase") != "playing" or state.get("resolving_trick") or not player_id:
         return []
     turn_seat = state.get("turn_seat")
     player = next((p for p in state["players"] if p["seat"] == turn_seat), None)
@@ -429,6 +433,8 @@ def play_card(state: dict[str, Any], player_id: str, card: str) -> dict[str, Any
     """Validate follow-suit rules and play a card onto the current trick."""
     if state.get("phase") != "playing":
         raise ValueError("Cannot play a card right now.")
+    if state.get("resolving_trick"):
+        raise ValueError("Current trick is resolving.")
 
     turn_seat = state.get("turn_seat")
     player = next((p for p in state["players"] if p["seat"] == turn_seat), None)
@@ -456,7 +462,7 @@ def play_card(state: dict[str, Any], player_id: str, card: str) -> dict[str, Any
         next_state["turn_seat"] = (turn_seat + 1) % 4
         return next_state
 
-    # Resolve completed 4-card trick
+    # Keep all 4 cards visible on the center table while highlighting the winner
     trick = next_state["current_trick"]
     winner_seat = determine_trick_winner(trick, next_state["trump_suit"])
     winner_team = team_of(winner_seat)
@@ -465,6 +471,9 @@ def play_card(state: dict[str, Any], player_id: str, card: str) -> dict[str, Any
     )
 
     next_state["tricks_won"][winner_team] += 1
+    next_state["resolving_trick"] = True
+    next_state["trick_winner_seat"] = winner_seat
+    next_state["turn_seat"] = None
     next_state["last_trick"] = {
         "trick_number": next_state["trick_number"],
         "cards": list(trick),
@@ -476,13 +485,24 @@ def play_card(state: dict[str, Any], player_id: str, card: str) -> dict[str, Any
         next_state,
         f"Trick {next_state['trick_number']}: {winner_player['name']} (Team {winner_team}) wins.",
     )
+    return next_state
+
+
+def finalize_trick(state: dict[str, Any]) -> dict[str, Any]:
+    """Sweep the 4-card trick after display delay and advance to next trick or round end."""
+    if not state.get("resolving_trick"):
+        return state
+
+    next_state = deepcopy(state)
+    winner_seat = next_state.get("trick_winner_seat")
+    next_state["resolving_trick"] = False
+    next_state["trick_winner_seat"] = None
+    next_state["current_trick"] = []
 
     if next_state["trick_number"] >= 8:
-        next_state["current_trick"] = []
         return _resolve_round(next_state)
 
     next_state["trick_number"] += 1
-    next_state["current_trick"] = []
     next_state["lead_seat"] = winner_seat
     next_state["turn_seat"] = winner_seat
     return next_state

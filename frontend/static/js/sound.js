@@ -1,13 +1,15 @@
 /**
  * Unified Web Audio API Sound Effects Engine (SoundFX)
- * Synthesizes tactile tabletop audio with zero external audio assets.
+ * Synthesizes punchy, clip-free tabletop audio through a DynamicsCompressorNode.
  */
 (function (global) {
   'use strict';
 
   const STORAGE_KEY = 'gamehub_muted';
+  const VOLUME_BOOST = 2.25;
 
   let audioCtx = null;
+  let masterOut = null;
   let noiseBuffer = null;
   let muted = localStorage.getItem(STORAGE_KEY) === 'true';
   const toggleBindings = [];
@@ -17,6 +19,20 @@
       const AudioCtx = global.AudioContext || global.webkitAudioContext;
       if (!AudioCtx) return null;
       audioCtx = new AudioCtx();
+
+      const compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-12, audioCtx.currentTime);
+      compressor.knee.setValueAtTime(14, audioCtx.currentTime);
+      compressor.ratio.setValueAtTime(6, audioCtx.currentTime);
+      compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+      compressor.release.setValueAtTime(0.15, audioCtx.currentTime);
+
+      const masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+
+      compressor.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
+      masterOut = compressor;
     }
     if (audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
@@ -61,11 +77,12 @@
   }) {
     if (muted) return;
     const ctx = getAudioContext();
-    if (!ctx) return;
+    if (!ctx || !masterOut) return;
 
     const start = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
+    const boostedPeak = Math.min(0.9, gainPeak * VOLUME_BOOST);
 
     osc.type = type;
     osc.frequency.setValueAtTime(freqStart, start);
@@ -77,7 +94,7 @@
     }
 
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(gainPeak, start + 0.005);
+    gain.gain.linearRampToValueAtTime(boostedPeak, start + 0.005);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
     if (filterFreq) {
@@ -90,7 +107,7 @@
       osc.connect(gain);
     }
 
-    gain.connect(ctx.destination);
+    gain.connect(masterOut);
     osc.start(start);
     osc.stop(start + duration + 0.015);
   }
@@ -106,7 +123,7 @@
   }) {
     if (muted) return;
     const ctx = getAudioContext();
-    if (!ctx) return;
+    if (!ctx || !masterOut) return;
 
     const start = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
@@ -124,13 +141,14 @@
     }
 
     const gain = ctx.createGain();
+    const boostedPeak = Math.min(0.85, gainPeak * VOLUME_BOOST);
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(gainPeak, start + 0.006);
+    gain.gain.linearRampToValueAtTime(boostedPeak, start + 0.006);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(masterOut);
 
     src.start(start);
     src.stop(start + duration + 0.02);
@@ -187,7 +205,7 @@
         freqEnd: 290,
         duration: 0.024,
         type: 'sine',
-        gainPeak: 0.04,
+        gainPeak: 0.055,
       });
     },
 
@@ -196,18 +214,18 @@
       playTone({
         freqStart: 195,
         freqEnd: 78,
-        duration: 0.068,
+        duration: 0.072,
         type: 'triangle',
-        gainPeak: 0.17,
-        filterFreq: 650,
+        gainPeak: 0.22,
+        filterFreq: 720,
       });
       playNoise({
-        duration: 0.022,
+        duration: 0.024,
         filterType: 'lowpass',
-        freqStart: 950,
-        freqEnd: 350,
+        freqStart: 1050,
+        freqEnd: 380,
         q: 0.9,
-        gainPeak: 0.07,
+        gainPeak: 0.09,
       });
     },
 
@@ -216,27 +234,27 @@
       playTone({
         freqStart: 300,
         freqEnd: 105,
-        duration: 0.052,
+        duration: 0.055,
         type: 'triangle',
-        gainPeak: 0.18,
-        filterFreq: 1200,
+        gainPeak: 0.23,
+        filterFreq: 1350,
       });
       playNoise({
-        duration: 0.025,
+        duration: 0.026,
         filterType: 'bandpass',
         freqStart: 1900,
         freqEnd: 800,
         q: 1.5,
-        gainPeak: 0.09,
+        gainPeak: 0.11,
       });
       playTone({
         freqStart: 380,
         freqEnd: 135,
-        duration: 0.055,
+        duration: 0.058,
         type: 'triangle',
-        gainPeak: 0.14,
+        gainPeak: 0.19,
         delay: 0.042,
-        filterFreq: 1400,
+        filterFreq: 1450,
       });
     },
 
@@ -246,11 +264,11 @@
       playTone({
         freqStart: 225,
         freqEnd: 88,
-        duration: 0.062,
+        duration: 0.065,
         type: 'triangle',
-        gainPeak: 0.15,
+        gainPeak: 0.20,
         delay: 0.085,
-        filterFreq: 700,
+        filterFreq: 750,
       });
     },
 
@@ -259,32 +277,32 @@
       playTone({
         freqStart: 659.25,
         freqEnd: 659.25,
-        duration: 0.09,
+        duration: 0.095,
         type: 'sine',
-        gainPeak: 0.09,
+        gainPeak: 0.12,
         delay: 0,
       });
       playTone({
         freqStart: 554.37,
         freqEnd: 554.37,
-        duration: 0.14,
+        duration: 0.15,
         type: 'sine',
-        gainPeak: 0.10,
+        gainPeak: 0.13,
         delay: 0.075,
       });
     },
 
-    // Poker: crisp filtered white-noise swish for dealing cards
+    // Poker & Omi: crisp filtered white-noise swish for dealing cards
     playCardDeal(count = 1) {
       const n = Math.max(1, Math.min(3, count));
       for (let i = 0; i < n; i++) {
         playNoise({
-          duration: 0.075,
+          duration: 0.08,
           filterType: 'bandpass',
           freqStart: 2200,
           freqEnd: 900,
           q: 1.2,
-          gainPeak: 0.085,
+          gainPeak: 0.12,
           delay: i * 0.065,
         });
       }
@@ -293,17 +311,17 @@
     // Poker: high-frequency metallic/ceramic clink for Bets, Calls, and Raises
     playChip() {
       const partials = [
-        { freq: 2450, gain: 0.055, delay: 0 },
-        { freq: 3720, gain: 0.042, delay: 0 },
-        { freq: 5100, gain: 0.025, delay: 0 },
-        { freq: 2780, gain: 0.05, delay: 0.042 },
-        { freq: 4180, gain: 0.036, delay: 0.042 },
+        { freq: 2450, gain: 0.08, delay: 0 },
+        { freq: 3720, gain: 0.06, delay: 0 },
+        { freq: 5100, gain: 0.035, delay: 0 },
+        { freq: 2780, gain: 0.075, delay: 0.042 },
+        { freq: 4180, gain: 0.052, delay: 0.042 },
       ];
       partials.forEach((p) => {
         playTone({
           freqStart: p.freq,
           freqEnd: p.freq * 0.96,
-          duration: 0.048,
+          duration: 0.05,
           type: 'sine',
           gainPeak: p.gain,
           delay: p.delay,
@@ -317,19 +335,19 @@
         playTone({
           freqStart: 160,
           freqEnd: 92,
-          duration: 0.06,
+          duration: 0.065,
           type: 'triangle',
-          gainPeak: 0.16,
+          gainPeak: 0.21,
           delay,
-          filterFreq: 520,
+          filterFreq: 550,
         });
         playNoise({
-          duration: 0.018,
+          duration: 0.02,
           filterType: 'lowpass',
-          freqStart: 700,
-          freqEnd: 280,
+          freqStart: 750,
+          freqEnd: 300,
           q: 1.0,
-          gainPeak: 0.055,
+          gainPeak: 0.08,
           delay,
         });
       });
@@ -342,7 +360,7 @@
         freqEnd: 110,
         duration: 0.12,
         type: 'sine',
-        gainPeak: 0.075,
+        gainPeak: 0.10,
       });
       playNoise({
         duration: 0.10,
@@ -350,7 +368,7 @@
         freqStart: 1200,
         freqEnd: 320,
         q: 0.8,
-        gainPeak: 0.05,
+        gainPeak: 0.075,
       });
     },
 
@@ -361,9 +379,9 @@
         playTone({
           freqStart: freq,
           freqEnd: freq,
-          duration: idx === notes.length - 1 ? 0.34 : 0.18,
+          duration: idx === notes.length - 1 ? 0.36 : 0.19,
           type: 'sine',
-          gainPeak: 0.095,
+          gainPeak: 0.125,
           delay: idx * 0.075,
         });
       });
@@ -376,7 +394,7 @@
         freqEnd: 212.0,
         duration: 0.18,
         type: 'sine',
-        gainPeak: 0.09,
+        gainPeak: 0.11,
         delay: 0,
       });
       playTone({
@@ -384,7 +402,7 @@
         freqEnd: 155.0,
         duration: 0.32,
         type: 'sine',
-        gainPeak: 0.095,
+        gainPeak: 0.12,
         delay: 0.14,
       });
     },
@@ -396,7 +414,7 @@
         freqEnd: 329.63,
         duration: 0.16,
         type: 'sine',
-        gainPeak: 0.08,
+        gainPeak: 0.10,
         delay: 0,
       });
       playTone({
@@ -404,7 +422,7 @@
         freqEnd: 392.0,
         duration: 0.24,
         type: 'sine',
-        gainPeak: 0.08,
+        gainPeak: 0.10,
         delay: 0.11,
       });
     },

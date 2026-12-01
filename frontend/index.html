@@ -20,6 +20,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="/static/js/sound.js"></script>
+  <script src="/static/js/identity.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -53,8 +54,8 @@
       </a>
 
       <div class="flex flex-wrap items-center gap-2.5">
-        <!-- Player Handle -->
-        <div class="flex items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+        <!-- Editable Player Handle / Verified Account Badge -->
+        <div class="flex items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200 focus-within:border-[#7A6338]">
           <i data-lucide="user" class="h-3.5 w-3.5 text-[#71717A] dark:text-[#9CA3AF]"></i>
           <label for="player-name" class="sr-only">Player Name</label>
           <input
@@ -64,7 +65,40 @@
             placeholder="Guest_01"
             class="w-28 bg-transparent text-xs font-medium text-[#18181B] placeholder-[#A1A1AA] focus:outline-none dark:text-[#F3F4F6] dark:placeholder-[#6B7280]"
           />
+          <button
+            id="player-edit-icon"
+            type="button"
+            title="Edit Guest name"
+            class="text-[#71717A] hover:text-[#18181B] dark:text-[#6B7280] dark:hover:text-[#F3F4F6]"
+          >
+            <i data-lucide="pencil" class="h-3 w-3"></i>
+          </button>
+          <span
+            id="player-verified-icon"
+            title="Verified Account"
+            class="hidden text-[#3D6B4F] dark:text-[#C88E32]"
+          >
+            <i data-lucide="badge-check" class="h-3.5 w-3.5"></i>
+          </span>
         </div>
+
+        <!-- Optional Sign In / Sign Out -->
+        <button
+          id="auth-open-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors duration-200 hover:border-[#7A6338] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#7A6338] dark:hover:text-[#F3F4F6]"
+        >
+          <i data-lucide="log-in" class="h-3.5 w-3.5"></i>
+          <span>Sign In</span>
+        </button>
+        <button
+          id="auth-signout-btn"
+          type="button"
+          class="hidden inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#A84438] transition-colors duration-200 hover:border-[#A84438] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#D97A6E] dark:hover:border-[#A84438]"
+        >
+          <i data-lucide="log-out" class="h-3.5 w-3.5"></i>
+          <span>Sign Out</span>
+        </button>
 
         <!-- System Health Indicator -->
         <button
@@ -295,6 +329,82 @@
     </section>
   </main>
 
+  <!-- Optional Auth Modal -->
+  <div
+    id="auth-modal"
+    class="hidden fixed inset-0 z-50 items-center justify-center bg-[#0F1115]/75 p-4 backdrop-blur-[2px]"
+  >
+    <div class="w-full max-w-sm rounded-xl border border-[#7A6338] bg-[#FFFFFF] p-6 shadow-2xl dark:bg-[#161920]">
+      <div class="flex items-center justify-between border-b border-[#E2DFD5] pb-3 dark:border-[#262B36]">
+        <div>
+          <h3 id="auth-modal-title" class="font-display text-base font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+            Club Account
+          </h3>
+          <p class="text-[11px] text-[#71717A] dark:text-[#9CA3AF]">Optional — Guest play is always open</p>
+        </div>
+        <button
+          id="auth-close-btn"
+          type="button"
+          class="rounded-md p-1 text-[#71717A] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6]"
+          aria-label="Close modal"
+        >
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="mt-4 grid grid-cols-2 gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] p-1 dark:border-[#262B36] dark:bg-[#0F1115]">
+        <button type="button" data-auth-tab="login" class="auth-tab-btn rounded-md bg-[#FFFFFF] py-1.5 text-xs font-semibold text-[#18181B] shadow-sm dark:bg-[#161920] dark:text-[#F3F4F6]">
+          Sign In
+        </button>
+        <button type="button" data-auth-tab="register" class="auth-tab-btn rounded-md py-1.5 text-xs font-medium text-[#52525B] dark:text-[#9CA3AF]">
+          Create Account
+        </button>
+      </div>
+
+      <form id="auth-form" class="mt-4 space-y-3">
+        <div>
+          <label for="auth-username" class="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#71717A] dark:text-[#9CA3AF]">
+            Username
+          </label>
+          <input
+            id="auth-username"
+            type="text"
+            minlength="3"
+            maxlength="20"
+            required
+            placeholder="e.g. Magnus_99"
+            class="w-full rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-xs font-medium text-[#18181B] placeholder-[#A1A1AA] focus:border-[#7A6338] focus:outline-none dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#F3F4F6] dark:placeholder-[#4B5563]"
+          />
+        </div>
+        <div>
+          <label for="auth-password" class="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#71717A] dark:text-[#9CA3AF]">
+            Password
+          </label>
+          <input
+            id="auth-password"
+            type="password"
+            minlength="4"
+            maxlength="128"
+            required
+            placeholder="Minimum 4 characters"
+            class="w-full rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-xs font-medium text-[#18181B] placeholder-[#A1A1AA] focus:border-[#7A6338] focus:outline-none dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#F3F4F6] dark:placeholder-[#4B5563]"
+          />
+        </div>
+
+        <p id="auth-error-msg" class="hidden text-xs font-medium text-[#A84438] dark:text-[#D97A6E]"></p>
+
+        <button
+          id="auth-submit-btn"
+          type="submit"
+          class="w-full rounded-lg bg-[#C88E32] px-4 py-2.5 text-xs font-semibold text-[#0F1115] transition hover:bg-[#B47E28]"
+        >
+          Sign In
+        </button>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div
     id="toast"
@@ -398,8 +508,7 @@
     }
 
     function getCurrentPlayerName() {
-      const input = document.getElementById('player-name');
-      return (input?.value || '').trim() || 'Guest_01';
+      return PlayerIdentity.getPlayerName();
     }
 
     function escapeHtml(text) {
@@ -549,19 +658,79 @@
       }
     }
 
+    let identityController = null;
+    let authMode = 'login';
+
+    function openAuthModal(mode = 'login') {
+      authMode = mode;
+      document.getElementById('auth-error-msg').classList.add('hidden');
+      document.getElementById('auth-form').reset();
+      document.querySelectorAll('.auth-tab-btn').forEach((btn) => {
+        const active = btn.dataset.authTab === authMode;
+        btn.className = active
+          ? 'auth-tab-btn rounded-md bg-[#FFFFFF] py-1.5 text-xs font-semibold text-[#18181B] shadow-sm dark:bg-[#161920] dark:text-[#F3F4F6]'
+          : 'auth-tab-btn rounded-md py-1.5 text-xs font-medium text-[#52525B] dark:text-[#9CA3AF]';
+      });
+      document.getElementById('auth-submit-btn').textContent =
+        authMode === 'login' ? 'Sign In' : 'Create Account';
+      const modal = document.getElementById('auth-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('auth-username').focus();
+    }
+
+    function closeAuthModal() {
+      const modal = document.getElementById('auth-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.getElementById('auth-open-btn').addEventListener('click', () => openAuthModal('login'));
+    document.getElementById('auth-close-btn').addEventListener('click', closeAuthModal);
+    document.getElementById('auth-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'auth-modal') closeAuthModal();
+    });
+    document.querySelectorAll('.auth-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => openAuthModal(btn.dataset.authTab));
+    });
+
+    document.getElementById('auth-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('auth-error-msg');
+      errEl.classList.add('hidden');
+      const username = document.getElementById('auth-username').value.trim();
+      const password = document.getElementById('auth-password').value;
+      const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.detail || 'Authentication failed.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        PlayerIdentity.setAuthenticated(data.username, data.token);
+        identityController.refresh();
+        closeAuthModal();
+        showToast(`Signed in as ${data.username}`);
+      } catch (_err) {
+        errEl.textContent = 'Network error. Please retry.';
+        errEl.classList.remove('hidden');
+      }
+    });
+
     function initPlayerName() {
-      const input = document.getElementById('player-name');
-      const saved = localStorage.getItem('gamehub_player_name');
-      if (saved) input.value = saved;
-      input.addEventListener('change', () => {
-        const cleaned = input.value.trim();
-        if (cleaned) {
-          localStorage.setItem('gamehub_player_name', cleaned);
-          showToast(`Player handle saved as "${cleaned}"`);
-        }
-        if (lastLeaderboardPayload) {
-          renderLeaderboardData(lastLeaderboardPayload);
-        }
+      identityController = PlayerIdentity.init({
+        onNameChange: () => {
+          if (lastLeaderboardPayload) {
+            renderLeaderboardData(lastLeaderboardPayload);
+          }
+        },
       });
     }
 

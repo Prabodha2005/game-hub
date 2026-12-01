@@ -20,6 +20,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="/static/js/sound.js"></script>
+  <script src="/static/js/identity.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -34,6 +35,37 @@
       },
     };
   </script>
+  <style>
+    @keyframes pokerCardDealIn {
+      0% {
+        opacity: 0;
+        transform: translateY(-14px) scale(0.9);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .poker-card-enter {
+      animation: pokerCardDealIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      will-change: transform, opacity;
+    }
+    @keyframes pokerPotSweep {
+      0% {
+        transform: scale(1);
+      }
+      45% {
+        transform: scale(1.06);
+        box-shadow: 0 0 0 2px rgba(200, 142, 50, 0.45);
+      }
+      100% {
+        transform: scale(1);
+      }
+    }
+    .poker-pot-highlight {
+      animation: pokerPotSweep 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
 </head>
 <body class="min-h-screen bg-[#F5F4F0] text-[#18181B] dark:bg-[#0F1115] dark:text-[#F3F4F6] font-sans antialiased transition-colors duration-200 selection:bg-[#C88E32]/25">
   <!-- Top Bar -->
@@ -75,6 +107,8 @@
             placeholder="Guest_01"
             class="w-28 bg-transparent text-xs font-medium text-[#18181B] placeholder-[#A1A1AA] focus:outline-none dark:text-[#F3F4F6] dark:placeholder-[#6B7280]"
           />
+          <i id="player-edit-icon" data-lucide="pencil" class="h-3 w-3 text-[#71717A] dark:text-[#9CA3AF]"></i>
+          <i id="player-verified-icon" data-lucide="badge-check" class="hidden h-3.5 w-3.5 text-[#3D6B4F] dark:text-[#C88E32]" title="Signed-in account"></i>
         </div>
 
         <!-- WebSocket Status -->
@@ -466,6 +500,9 @@
       prevCommunityLen: 0,
       prevPot: 0,
       prevLogLen: 0,
+      animatedCommunityCount: 0,
+      animatedHoleKey: '',
+      animatedPotPhase: null,
     };
 
     function syncThemeIcons() {
@@ -510,20 +547,19 @@
     }
 
     function getPlayerName() {
+      if (window.PlayerIdentity) return PlayerIdentity.getPlayerName();
       const input = document.getElementById('player-name');
-      return input.value.trim() || 'Guest_01';
+      return (input && input.value.trim()) || 'Guest_01';
     }
 
     function initPlayerInput() {
-      const input = document.getElementById('player-name');
-      const saved = localStorage.getItem('gamehub_player_name');
-      if (saved) input.value = saved;
-      input.addEventListener('change', () => {
-        const cleaned = input.value.trim();
-        if (cleaned) {
-          localStorage.setItem('gamehub_player_name', cleaned);
+      PlayerIdentity.init({
+        onNameChange: (cleaned) => {
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            sendWs({ type: 'update_name', name: cleaned });
+          }
           showToast(`Player handle saved as "${cleaned}"`);
-        }
+        },
       });
     }
 
@@ -556,14 +592,14 @@
     }
 
     // Custom SVG Playing Card Renderer
-    function renderCardSvg(cardCode, { size = 'md', highlight = false, dimmed = false } = {}) {
+    function renderCardSvg(cardCode, { size = 'md', highlight = false, dimmed = false, extraClass = '' } = {}) {
       const dims = size === 'sm' ? 'h-14 w-10' : 'h-20 w-14 sm:h-24 sm:w-[68px]';
       const dimClass = dimmed ? 'opacity-45' : '';
       const ringClass = highlight ? 'ring-2 ring-[#C88E32] shadow-lg' : 'shadow-md';
 
       if (cardCode === '??') {
         return `
-          <svg class="${dims} ${dimClass} ${ringClass} rounded-lg shrink-0" viewBox="0 0 60 84" aria-label="Face-down card">
+          <svg class="${dims} ${dimClass} ${ringClass} ${extraClass} rounded-lg shrink-0" viewBox="0 0 60 84" aria-label="Face-down card">
             <rect x="1" y="1" width="58" height="82" rx="6" fill="#161920" stroke="#7A6338" stroke-width="1.5"/>
             <rect x="6" y="6" width="48" height="72" rx="4" fill="#0F1115" stroke="#262B36" stroke-width="1"/>
             <path d="M30 22 L40 42 L30 62 L20 42 Z" fill="none" stroke="#7A6338" stroke-width="1.4"/>
@@ -593,7 +629,7 @@
       };
 
       return `
-        <svg class="${dims} ${dimClass} ${ringClass} rounded-lg shrink-0" viewBox="0 0 60 84" aria-label="${rankLabel}${suitChar}">
+        <svg class="${dims} ${dimClass} ${ringClass} ${extraClass} rounded-lg shrink-0" viewBox="0 0 60 84" aria-label="${rankLabel}${suitChar}">
           <rect x="1" y="1" width="58" height="82" rx="6" fill="#FFFFFF" stroke="#D4D0C5" stroke-width="1.5"/>
           <text x="7.5" y="16" font-family="Space Grotesk, sans-serif" font-size="13" font-weight="700" fill="${color}">${rankLabel}</text>
           ${miniSuit[suitChar] || ''}
@@ -888,8 +924,13 @@
         ? 'rounded-xl border border-[#7A6338] bg-[#FFFFFF] p-4 dark:bg-[#161920] transition-colors duration-200'
         : 'rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-4 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200';
 
+      const holeKey = `${gs.hand_number || 0}:${(me.hole_cards || []).join(',')}`;
+      const isNewHole = Boolean((me.hole_cards || []).length && holeKey !== state.animatedHoleKey);
+      if ((me.hole_cards || []).length) state.animatedHoleKey = holeKey;
+      else state.animatedHoleKey = '';
+
       const cardsHtml = (me.hole_cards || []).length
-        ? me.hole_cards.map((c) => renderCardSvg(c, { size: 'md', dimmed: me.folded })).join('')
+        ? me.hole_cards.map((c) => renderCardSvg(c, { size: 'md', dimmed: me.folded, extraClass: isNewHole ? 'poker-card-enter' : '' })).join('')
         : `${renderEmptyCardSlot()}${renderEmptyCardSlot()}`;
 
       container.innerHTML = `
@@ -920,20 +961,44 @@
     function renderTableCenter(gs) {
       document.getElementById('street-pill').textContent = (gs.phase || 'waiting').replace('_', ' ').toUpperCase();
       document.getElementById('hand-number-label').textContent = `Hand #${gs.hand_number || 0}`;
-      document.getElementById('pot-amount').textContent = `$${gs.pot || 0}`;
+      const potEl = document.getElementById('pot-amount');
+      potEl.textContent = `$${gs.pot || 0}`;
+      const potPill = potEl.parentElement;
+      if ((gs.phase === 'showdown' || gs.phase === 'hand_over') && state.animatedPotPhase !== `${gs.hand_number}:${gs.phase}`) {
+        state.animatedPotPhase = `${gs.hand_number}:${gs.phase}`;
+        if (potPill) {
+          potPill.classList.remove('poker-pot-highlight');
+          void potPill.offsetWidth;
+          potPill.classList.add('poker-pot-highlight');
+        }
+      } else if (gs.phase !== 'showdown' && gs.phase !== 'hand_over') {
+        state.animatedPotPhase = null;
+      }
 
       const communityEl = document.getElementById('community-cards');
       const cards = gs.community_cards || [];
       const winningBest = new Set((gs.winners || []).flatMap((w) => w.best_cards || []));
 
+      if (cards.length < state.animatedCommunityCount) {
+        state.animatedCommunityCount = 0;
+      }
+
       const slots = [];
       for (let i = 0; i < 5; i++) {
         if (cards[i]) {
-          slots.push(renderCardSvg(cards[i], { size: 'md', highlight: winningBest.has(cards[i]) }));
+          const isNewlyDealt = i >= state.animatedCommunityCount;
+          slots.push(
+            renderCardSvg(cards[i], {
+              size: 'md',
+              highlight: winningBest.has(cards[i]),
+              extraClass: isNewlyDealt ? 'poker-card-enter' : '',
+            })
+          );
         } else {
           slots.push(renderEmptyCardSlot());
         }
       }
+      state.animatedCommunityCount = cards.length;
       communityEl.innerHTML = slots.join('');
 
       const statusText = document.getElementById('center-status-text');

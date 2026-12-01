@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     HOST: str = "0.0.0.0"
     PORT: int = 8000
+    AUTH_SECRET: str = "gamehub_dev_secret_change_in_production"
     CORS_ORIGINS: list[str] | str = [
         "http://localhost:8000",
         "http://127.0.0.1:8000",

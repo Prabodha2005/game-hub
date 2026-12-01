@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
 from app.core.database import close_db, init_db
 from app.core.redis_client import close_redis, init_redis
-from app.routers import health, leaderboard, lobby, ws
+from app.routers import auth, health, leaderboard, lobby, ws
 
 logging.basicConfig(
     level=logging.DEBUG if settings.DEBUG else logging.INFO,
@@ -54,6 +54,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(health.router)
 app.include_router(lobby.router)
 app.include_router(leaderboard.router)

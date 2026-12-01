@@ -383,6 +383,42 @@ async def set_player_connected(
     return room
 
 
+async def update_player_name(
+    game_type: str,
+    room_code: str,
+    player_id: str | None,
+    new_name: str,
+) -> dict[str, Any] | None:
+    """Update an active player's display name in Redis room and table state."""
+    room = await get_room(game_type, room_code)
+    if room is None or not player_id:
+        return None
+
+    cleaned = new_name.strip()[:24]
+    if not cleaned:
+        return None
+
+    changed = False
+    for seat in room["players"].values():
+        if seat and not seat.get("is_bot") and seat.get("id") == player_id:
+            if seat.get("name") != cleaned:
+                seat["name"] = cleaned
+                changed = True
+            break
+
+    if game_type in ("poker", "omi"):
+        for p in room["game_state"].get("players", []):
+            if not p.get("is_bot") and p.get("id") == player_id:
+                if p.get("name") != cleaned:
+                    p["name"] = cleaned
+                    changed = True
+                break
+
+    if changed:
+        await save_room(room)
+    return room if changed else None
+
+
 def find_player_color(room: dict[str, Any], player_id: str | None) -> str | None:
     """Return the seat color ('red' or 'black') assigned to player_id, or None."""
     if not player_id:

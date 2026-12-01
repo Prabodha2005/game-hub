@@ -20,6 +20,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="/static/js/sound.js"></script>
+  <script src="/static/js/identity.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -71,6 +72,13 @@
       border: 1px solid #4E5566;
       box-shadow: 0 1px 0 #0B0D11;
     }
+    @keyframes lastMovePulse {
+      0%, 100% { box-shadow: inset 0 0 0 2px rgba(200, 142, 50, 0.45); }
+      50% { box-shadow: inset 0 0 0 3px rgba(200, 142, 50, 0.85); }
+    }
+    .last-move-pulse {
+      animation: lastMovePulse 1.8s ease-in-out infinite;
+    }
   </style>
 </head>
 <body class="min-h-screen bg-[#F5F4F0] text-[#18181B] dark:bg-[#0F1115] dark:text-[#F3F4F6] font-sans antialiased transition-colors duration-200 selection:bg-[#C88E32]/25">
@@ -103,7 +111,7 @@
 
       <div class="flex flex-wrap items-center gap-2.5">
         <!-- Player Handle -->
-        <div class="flex items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+        <div class="flex items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200 focus-within:border-[#7A6338]">
           <i data-lucide="user" class="h-3.5 w-3.5 text-[#71717A] dark:text-[#9CA3AF]"></i>
           <label for="player-name" class="sr-only">Player Name</label>
           <input
@@ -113,6 +121,17 @@
             placeholder="Guest_01"
             class="w-28 bg-transparent text-xs font-medium text-[#18181B] placeholder-[#A1A1AA] focus:outline-none dark:text-[#F3F4F6] dark:placeholder-[#6B7280]"
           />
+          <button
+            id="player-edit-icon"
+            type="button"
+            title="Edit Guest name"
+            class="text-[#71717A] hover:text-[#18181B] dark:text-[#6B7280] dark:hover:text-[#F3F4F6]"
+          >
+            <i data-lucide="pencil" class="h-3 w-3"></i>
+          </button>
+          <span id="player-verified-icon" title="Verified Account" class="hidden text-[#3D6B4F] dark:text-[#C88E32]">
+            <i data-lucide="badge-check" class="h-3.5 w-3.5"></i>
+          </span>
         </div>
 
         <!-- WebSocket Status -->
@@ -530,6 +549,7 @@
       prevMoveCount: null,
       prevCapturedTotal: null,
       prevWinner: null,
+      lastAnimatedKey: null,
     };
 
     const CROWN_SVG = `
@@ -580,20 +600,16 @@
     }
 
     function getPlayerName() {
-      const input = document.getElementById('player-name');
-      return input.value.trim() || 'Guest_01';
+      return PlayerIdentity.getPlayerName();
     }
 
     function initPlayerInput() {
-      const input = document.getElementById('player-name');
-      const saved = localStorage.getItem('gamehub_player_name');
-      if (saved) input.value = saved;
-      input.addEventListener('change', () => {
-        const cleaned = input.value.trim();
-        if (cleaned) {
-          localStorage.setItem('gamehub_player_name', cleaned);
-          showToast(`Player handle saved as "${cleaned}"`);
-        }
+      PlayerIdentity.init({
+        onNameChange: (newName) => {
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            state.ws.send(JSON.stringify({ type: 'update_name', name: newName }));
+          }
+        },
       });
     }
 
@@ -1021,6 +1037,14 @@
         lastMoveSquares.add(`${gs.last_move.to[0]},${gs.last_move.to[1]}`);
       }
 
+      const lastMoveKey = gs.last_move
+        ? `${gs.move_count}:${gs.last_move.from.join(',')}:${gs.last_move.to.join(',')}`
+        : null;
+      const shouldAnimateSlide = Boolean(
+        lastMoveKey && lastMoveKey !== state.lastAnimatedKey
+      );
+      state.lastAnimatedKey = lastMoveKey;
+
       const flip = state.myColor === 'black';
       const cells = [];
 
@@ -1037,6 +1061,10 @@
             state.selectedSquare[1] === c;
           const legalTarget = destMap.get(coordKey);
           const isLastMove = lastMoveSquares.has(coordKey);
+          const isLastDest =
+            gs.last_move &&
+            gs.last_move.to[0] === r &&
+            gs.last_move.to[1] === c;
 
           // Classic tournament walnut (#B58863) & cream (#F0D9B5)
           const baseBg = isDark ? '#B58863' : '#F0D9B5';
@@ -1046,10 +1074,12 @@
           const fileLabel = displayR === 7 ? String.fromCharCode(97 + c) : '';
 
           let highlightOverlay = '';
+          let pulseClass = '';
           if (isSelected) {
             highlightOverlay = 'background-color: rgba(200, 142, 50, 0.42);';
           } else if (isLastMove) {
             highlightOverlay = 'background-color: rgba(200, 142, 50, 0.24);';
+            if (isLastDest) pulseClass = 'last-move-pulse';
           }
 
           let innerHtml = '';
@@ -1066,8 +1096,11 @@
                 ? 'hover:-translate-y-0.5 cursor-pointer'
                 : '';
 
+            const slideAttr =
+              shouldAnimateSlide && isLastDest ? 'data-slide-piece="true"' : '';
+
             innerHtml = `
-              <div class="checker-piece ${pieceSkin} ${forcedRing} z-10 flex h-[76%] w-[76%] items-center justify-center">
+              <div ${slideAttr} class="checker-piece ${pieceSkin} ${forcedRing} z-10 flex h-[76%] w-[76%] items-center justify-center">
                 <div class="checker-groove flex h-[70%] w-[70%] items-center justify-center">
                   ${isKingPiece ? CROWN_SVG : ''}
                 </div>
@@ -1076,7 +1109,7 @@
           } else if (legalTarget) {
             innerHtml = legalTarget.captured
               ? `<span class="z-10 h-[36%] w-[36%] rounded-full border-[3px] border-[#0F1115]/55 bg-[#C88E32]/45"></span>`
-              : `<span class="z-10 h-[28%] w-[28%] rounded-full bg-[#0F1115]/32"></span>`;
+              : `<span class="z-10 h-[28%] w-[28%] rounded-full bg-[#0F1115]/30"></span>`;
           }
 
           const cursorClass = legalTarget ? 'cursor-pointer' : '';
@@ -1089,7 +1122,7 @@
               style="background-color: ${baseBg};"
               class="board-cell relative flex items-center justify-center ${cursorClass} focus:outline-none"
             >
-              ${highlightOverlay ? `<span class="pointer-events-none absolute inset-0" style="${highlightOverlay}"></span>` : ''}
+              ${highlightOverlay ? `<span class="pointer-events-none absolute inset-0 ${pulseClass}" style="${highlightOverlay}"></span>` : ''}
               ${rankLabel ? `<span class="pointer-events-none absolute left-1 top-0.5 font-mono text-[10px] font-semibold leading-none ${coordColor}">${rankLabel}</span>` : ''}
               ${fileLabel ? `<span class="pointer-events-none absolute bottom-0.5 right-1 font-mono text-[10px] font-semibold leading-none ${coordColor}">${fileLabel}</span>` : ''}
               ${innerHtml}
@@ -1099,6 +1132,25 @@
       }
 
       boardEl.innerHTML = cells.join('');
+
+      if (shouldAnimateSlide && gs.last_move) {
+        const pieceEl = boardEl.querySelector('[data-slide-piece="true"]');
+        if (pieceEl) {
+          const [fr, fc] = gs.last_move.from;
+          const [tr, tc] = gs.last_move.to;
+          const dr = (flip ? -1 : 1) * (fr - tr);
+          const dc = (flip ? -1 : 1) * (fc - tc);
+          // Piece width is 76% of square -> 1 square step = 131.6% of piece width
+          pieceEl.style.transition = 'none';
+          pieceEl.style.transform = `translate(${dc * 131.6}%, ${dr * 131.6}%) scale(1.06)`;
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              pieceEl.style.transition = 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)';
+              pieceEl.style.transform = 'translate(0, 0) scale(1)';
+            });
+          });
+        }
+      }
 
       boardEl.querySelectorAll('.board-cell').forEach((cell) => {
         cell.addEventListener('click', () => {

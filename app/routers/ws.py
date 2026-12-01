@@ -16,6 +16,7 @@ from app.core.rooms import (
     save_room,
     set_player_connected,
     sync_table_players_map,
+    update_player_name,
 )
 from app.games.checkers.bot import Difficulty, choose_best_move as choose_checkers_move
 from app.games.checkers.engine import (
@@ -27,6 +28,7 @@ from app.games.chess.engine import apply_move as apply_chess_move
 from app.games.omi.bot import choose_card as choose_omi_card, choose_trump as choose_omi_trump
 from app.games.omi.engine import (
     fill_vacant_seats_with_bots as fill_omi_bots,
+    finalize_trick as finalize_omi_trick,
     play_card as play_omi_card,
     select_trump as select_omi_trump,
     start_round as start_omi_round,
@@ -81,7 +83,7 @@ async def _run_poker_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
             expected_turn_seat = turn_seat
             difficulty: Difficulty = room.get("difficulty") or "medium"
 
-        await asyncio.sleep(0.55)
+        await asyncio.sleep(0.95)
 
         async with lock:
             latest = await get_room("poker", room_code)
@@ -118,29 +120,74 @@ async def _run_poker_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
             await room_manager.broadcast_room_state(latest)
 
 
+async def _resolve_omi_trick_after_delay(
+    room_code: str,
+    expected_round: int,
+    expected_trick: int,
+    lock: asyncio.Lock,
+) -> None:
+    """Keep all 4 trick cards visible for 1.4s before sweeping and starting the next trick."""
+    await asyncio.sleep(1.4)
+    async with lock:
+        latest = await get_room("omi", room_code)
+        if not latest:
+            return
+        lgs = latest["game_state"]
+        if (
+            not lgs.get("resolving_trick")
+            or lgs.get("round_number", 0) != expected_round
+            or lgs.get("trick_number", 0) != expected_trick
+        ):
+            return
+
+        finalized = finalize_omi_trick(lgs)
+        latest["game_state"] = finalized
+        if finalized["phase"] == "match_over":
+            latest["status"] = "finished"
+            await _record_match_if_finished(latest)
+        elif finalized["phase"] in ("trump_selection", "playing"):
+            latest["status"] = "playing"
+
+        await save_room(latest)
+        await room_manager.broadcast_room_state(latest)
+
+
 async def _run_omi_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
     """Execute consecutive AI bot turns in Omi (Trump selection and card plays)."""
     for _ in range(36):
+        resolve_params: tuple[int, int] | None = None
         async with lock:
             room = await get_room("omi", room_code)
             if not room:
                 return
             gs = room["game_state"]
-            phase = gs.get("phase")
-            if phase not in ("trump_selection", "playing"):
-                return
-            turn_seat = gs.get("turn_seat")
-            turn_player = next(
-                (p for p in gs["players"] if p["seat"] == turn_seat), None
-            )
-            if not turn_player or not turn_player.get("is_bot"):
-                return
-            expected_round = gs.get("round_number", 0)
-            expected_trick = gs.get("trick_number", 0)
-            expected_phase = phase
-            expected_turn_seat = turn_seat
+            if gs.get("resolving_trick"):
+                resolve_params = (
+                    gs.get("round_number", 0),
+                    gs.get("trick_number", 0),
+                )
+            else:
+                phase = gs.get("phase")
+                if phase not in ("trump_selection", "playing"):
+                    return
+                turn_seat = gs.get("turn_seat")
+                turn_player = next(
+                    (p for p in gs["players"] if p["seat"] == turn_seat), None
+                )
+                if not turn_player or not turn_player.get("is_bot"):
+                    return
+                expected_round = gs.get("round_number", 0)
+                expected_trick = gs.get("trick_number", 0)
+                expected_phase = phase
+                expected_turn_seat = turn_seat
 
-        await asyncio.sleep(0.55)
+        if resolve_params is not None:
+            await _resolve_omi_trick_after_delay(
+                room_code, resolve_params[0], resolve_params[1], lock
+            )
+            continue
+
+        await asyncio.sleep(0.95)
 
         async with lock:
             latest = await get_room("omi", room_code)
@@ -148,7 +195,8 @@ async def _run_omi_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
                 return
             lgs = latest["game_state"]
             if (
-                lgs.get("phase") != expected_phase
+                lgs.get("resolving_trick")
+                or lgs.get("phase") != expected_phase
                 or lgs.get("round_number", 0) != expected_round
                 or lgs.get("trick_number", 0) != expected_trick
                 or lgs.get("turn_seat") != expected_turn_seat
@@ -177,6 +225,17 @@ async def _run_omi_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
 
             await save_room(latest)
             await room_manager.broadcast_room_state(latest)
+
+            if next_state.get("resolving_trick"):
+                resolve_params = (
+                    next_state.get("round_number", 0),
+                    next_state.get("trick_number", 0),
+                )
+
+        if resolve_params is not None:
+            await _resolve_omi_trick_after_delay(
+                room_code, resolve_params[0], resolve_params[1], lock
+            )
 
 
 @router.websocket("/ws/{game_type}/{room_code}")
@@ -216,11 +275,11 @@ async def game_room_ws(
                 asyncio.create_task(_run_poker_bot_turns(code, lock))
     elif game_type == "omi" and updated_room:
         gs = updated_room["game_state"]
-        if gs.get("phase") in ("trump_selection", "playing"):
+        if gs.get("resolving_trick") or gs.get("phase") in ("trump_selection", "playing"):
             turn_player = next(
                 (p for p in gs["players"] if p["seat"] == gs.get("turn_seat")), None
             )
-            if turn_player and turn_player.get("is_bot"):
+            if gs.get("resolving_trick") or (turn_player and turn_player.get("is_bot")):
                 asyncio.create_task(_run_omi_bot_turns(code, lock))
 
     try:
@@ -230,6 +289,16 @@ async def game_room_ws(
 
             if msg_type == "ping":
                 await room_manager.send_personal(websocket, {"type": "pong"})
+                continue
+
+            if msg_type == "update_name":
+                new_name = str(payload.get("name") or "").strip()[:24]
+                if new_name:
+                    updated = await update_player_name(
+                        game_type, code, player_id, new_name
+                    )
+                    if updated:
+                        await room_manager.broadcast_room_state(updated)
                 continue
 
             if msg_type == "restart":
@@ -362,6 +431,7 @@ async def game_room_ws(
 
             if game_type == "omi" and msg_type in ("play_card", "move"):
                 run_omi_bots = False
+                resolve_params: tuple[int, int] | None = None
                 async with lock:
                     current_room = await get_room("omi", code)
                     if current_room is None:
@@ -386,13 +456,19 @@ async def game_room_ws(
                         )
                         continue
                     current_room["game_state"] = next_ogs
-                    if next_ogs["phase"] == "match_over":
-                        current_room["status"] = "finished"
-                        await _record_match_if_finished(current_room)
                     await save_room(current_room)
                     await room_manager.broadcast_room_state(current_room)
+                    if next_ogs.get("resolving_trick"):
+                        resolve_params = (
+                            next_ogs.get("round_number", 0),
+                            next_ogs.get("trick_number", 0),
+                        )
                     run_omi_bots = True
 
+                if resolve_params is not None:
+                    await _resolve_omi_trick_after_delay(
+                        code, resolve_params[0], resolve_params[1], lock
+                    )
                 if run_omi_bots:
                     await _run_omi_bot_turns(code, lock)
                 continue
@@ -572,7 +648,7 @@ async def game_room_ws(
                         difficulty = current_room.get("difficulty") or "medium"
 
                 if bot_turn_needed:
-                    await asyncio.sleep(0.2)
+                    await asyncio.sleep(0.95)
                     async with lock:
                         latest_room = await get_room(game_type, code)
                         if (
