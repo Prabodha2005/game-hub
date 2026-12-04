@@ -32,6 +32,12 @@ from app.games.poker.engine import (
     mask_state_for_viewer as mask_poker_state,
     reset_table_match as reset_poker_match,
 )
+from app.games.three_oh_four.engine import (
+    add_player_to_table as add_304_player,
+    create_initial_state as create_304_state,
+    mask_state_for_viewer as mask_304_state,
+    reset_match as reset_304_match,
+)
 from app.games.uno.engine import (
     add_player_to_table as add_uno_player,
     create_initial_state as create_uno_state,
@@ -45,11 +51,11 @@ ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LENGTH = 6
 ROOM_TTL_SECONDS = 7200  # 2 hours
 
-GameType = Literal["checkers", "chess", "poker", "omi", "tictactoe", "uno", "ludo"]
+GameType = Literal["checkers", "chess", "poker", "omi", "tictactoe", "uno", "ludo", "304"]
 RoomMode = Literal["multiplayer", "bot"]
 Difficulty = Literal["easy", "medium", "hard", "casual", "unbeatable"]
 
-MULTI_SEAT_GAMES: tuple[str, ...] = ("poker", "omi", "uno", "ludo")
+MULTI_SEAT_GAMES: tuple[str, ...] = ("poker", "omi", "uno", "ludo", "304")
 
 GAME_STATE_FACTORIES: dict[str, Callable[[], dict[str, Any]]] = {
     "checkers": create_checkers_state,
@@ -88,6 +94,8 @@ def public_game_state(
         return mask_omi_state(state, viewer_player_id)
     if game_type == "uno":
         return mask_uno_state(state, viewer_player_id)
+    if game_type == "304":
+        return mask_304_state(state, viewer_player_id)
     return {
         key: value
         for key, value in state.items()
@@ -267,6 +275,26 @@ async def create_room(
         await save_room(room)
         return room, pid, "seat_0"
 
+    if game_type == "304":
+        state_304 = create_304_state(
+            creator_id=pid,
+            creator_name=clean_name,
+            mode=mode,
+            difficulty=difficulty,
+        )
+        room = {
+            "room_code": room_code,
+            "game_type": "304",
+            "mode": mode,
+            "difficulty": difficulty if mode == "bot" else None,
+            "status": "playing" if mode == "bot" else "waiting",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "players": sync_table_players_map(state_304),
+            "game_state": state_304,
+        }
+        await save_room(room)
+        return room, pid, "seat_0"
+
     first_seat, second_seat = GAME_SEATS[game_type]
 
     players: dict[str, Any] = {
@@ -324,6 +352,7 @@ async def join_room(
             "omi": add_omi_player,
             "uno": add_uno_player,
             "ludo": add_ludo_player,
+            "304": add_304_player,
         }
         add_fn = add_fn_map[room["game_type"]]
         if player_id:
@@ -342,7 +371,7 @@ async def join_room(
         new_pid = player_id.strip() if player_id else uuid4().hex
         room["game_state"] = add_fn(room["game_state"], new_pid, clean_name)
         room["players"] = sync_table_players_map(room["game_state"])
-        if room["game_type"] in ("omi", "uno", "ludo") and room["game_state"].get("phase") != "waiting":
+        if room["game_type"] in ("omi", "uno", "ludo", "304") and room["game_state"].get("phase") != "waiting":
             room["status"] = "playing"
         await save_room(room)
         seat_key = next(
@@ -423,6 +452,16 @@ async def restart_room_game(game_type: str, room_code: str) -> dict[str, Any] | 
         room["match_recorded"] = False
         room["status"] = (
             "playing" if room["game_state"]["phase"] == "playing" else "waiting"
+        )
+        await save_room(room)
+        return room
+
+    if game_type == "304":
+        room["game_state"] = reset_304_match(room["game_state"])
+        room["players"] = sync_table_players_map(room["game_state"])
+        room["match_recorded"] = False
+        room["status"] = (
+            "playing" if room["game_state"]["phase"] != "waiting" else "waiting"
         )
         await save_room(room)
         return room

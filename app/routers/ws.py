@@ -46,6 +46,21 @@ from app.games.poker.engine import (
     apply_action as apply_poker_action,
     start_hand as start_poker_hand,
 )
+from app.games.three_oh_four.bot import (
+    choose_bid as choose_304_bid,
+    choose_card as choose_304_card,
+    choose_hidden_trump as choose_304_hidden_trump,
+    should_bot_reveal_trump as should_304_bot_reveal,
+)
+from app.games.three_oh_four.engine import (
+    fill_vacant_seats_with_bots as fill_304_bots,
+    finalize_trick as finalize_304_trick,
+    place_bid as place_304_bid,
+    play_card as play_304_card,
+    reveal_trump as reveal_304_trump,
+    select_hidden_trump as select_304_hidden_trump,
+    start_round as start_304_round,
+)
 from app.games.tictactoe.bot import choose_best_move as choose_tictactoe_move
 from app.games.tictactoe.engine import apply_move as apply_tictactoe_move
 from app.games.uno.bot import (
@@ -85,6 +100,122 @@ async def _record_match_if_finished(room: dict[str, Any]) -> None:
     if room.get("status") == "finished" and not room.get("match_recorded"):
         if await record_completed_room_match(room):
             room["match_recorded"] = True
+
+
+async def _resolve_304_trick_after_delay(
+    room_code: str,
+    expected_round: int,
+    expected_trick: int,
+    lock: asyncio.Lock,
+) -> None:
+    """Keep all 4 cards visible for 1.4s in 304 before sweeping to the winning player."""
+    await asyncio.sleep(1.4)
+    async with lock:
+        latest = await get_room("304", room_code)
+        if not latest:
+            return
+        lgs = latest["game_state"]
+        if (
+            not lgs.get("resolving_trick")
+            or lgs.get("round_number") != expected_round
+            or lgs.get("trick_number") != expected_trick
+        ):
+            return
+        finalized = finalize_304_trick(lgs)
+        latest["game_state"] = finalized
+        if finalized["phase"] == "match_over":
+            latest["status"] = "finished"
+            await _record_match_if_finished(latest)
+        await save_room(latest)
+        await room_manager.broadcast_room_state(latest)
+
+
+async def _run_304_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
+    """Execute sequential AI bot bids, Trump selection, optional reveal, and plays in 304."""
+    for _ in range(40):
+        resolve_info: tuple[int, int] | None = None
+        async with lock:
+            room = await get_room("304", room_code)
+            if not room:
+                return
+            gs = room["game_state"]
+            if gs.get("resolving_trick"):
+                resolve_info = (gs.get("round_number", 0), gs.get("trick_number", 0))
+            else:
+                if gs.get("phase") not in ("bidding", "select_trump", "playing"):
+                    return
+                turn_seat = gs.get("turn_seat")
+                turn_player = next(
+                    (p for p in gs["players"] if p["seat"] == turn_seat), None
+                )
+                if not turn_player or not turn_player.get("is_bot"):
+                    return
+                expected_round = gs.get("round_number", 0)
+                expected_move_count = gs.get("move_count", 0)
+                expected_turn_seat = turn_seat
+                difficulty: Difficulty = room.get("difficulty") or "medium"
+
+        if resolve_info is not None:
+            await _resolve_304_trick_after_delay(
+                room_code, resolve_info[0], resolve_info[1], lock
+            )
+            continue
+
+        await asyncio.sleep(0.95)
+
+        trigger_resolve: tuple[int, int] | None = None
+        async with lock:
+            latest = await get_room("304", room_code)
+            if not latest:
+                return
+            lgs = latest["game_state"]
+            if (
+                lgs.get("resolving_trick")
+                or lgs.get("phase") not in ("bidding", "select_trump", "playing")
+                or lgs.get("round_number", 0) != expected_round
+                or lgs.get("move_count", 0) != expected_move_count
+                or lgs.get("turn_seat") != expected_turn_seat
+            ):
+                return
+
+            bot_player = next(
+                (p for p in lgs["players"] if p["seat"] == expected_turn_seat), None
+            )
+            if not bot_player or not bot_player.get("is_bot"):
+                return
+
+            phase = lgs["phase"]
+            if phase == "bidding":
+                action, amount = choose_304_bid(lgs, bot_player, difficulty)
+                next_state = place_304_bid(lgs, bot_player["id"], action, amount)
+            elif phase == "select_trump":
+                card = choose_304_hidden_trump(bot_player)
+                next_state = select_304_hidden_trump(lgs, bot_player["id"], card)
+            else:
+                if should_304_bot_reveal(lgs, bot_player, difficulty):
+                    lgs = reveal_304_trump(lgs, bot_player["id"])
+                    bot_player = next(
+                        p for p in lgs["players"] if p["seat"] == expected_turn_seat
+                    )
+                chosen_card = choose_304_card(lgs, bot_player, difficulty)
+                next_state = play_304_card(lgs, bot_player["id"], chosen_card)
+                if next_state.get("resolving_trick"):
+                    trigger_resolve = (
+                        next_state.get("round_number", 0),
+                        next_state.get("trick_number", 0),
+                    )
+
+            latest["game_state"] = next_state
+            if next_state["phase"] == "match_over":
+                latest["status"] = "finished"
+                await _record_match_if_finished(latest)
+            await save_room(latest)
+            await room_manager.broadcast_room_state(latest)
+
+        if trigger_resolve is not None:
+            await _resolve_304_trick_after_delay(
+                room_code, trigger_resolve[0], trigger_resolve[1], lock
+            )
 
 
 async def _run_ludo_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
@@ -477,6 +608,14 @@ async def game_room_ws(
             )
             if turn_player and turn_player.get("is_bot"):
                 asyncio.create_task(_run_ludo_bot_turns(code, lock))
+    elif game_type == "304" and updated_room:
+        gs = updated_room["game_state"]
+        if gs.get("resolving_trick") or gs.get("phase") in ("bidding", "select_trump", "playing"):
+            turn_player = next(
+                (p for p in gs["players"] if p["seat"] == gs.get("turn_seat")), None
+            )
+            if gs.get("resolving_trick") or (turn_player and turn_player.get("is_bot")):
+                asyncio.create_task(_run_304_bot_turns(code, lock))
 
     try:
         while True:
@@ -502,6 +641,7 @@ async def game_room_ws(
                 run_omi_bots = False
                 run_uno_bots = False
                 run_ludo_bots = False
+                run_304_bots = False
                 async with lock:
                     current_room = await get_room(game_type, code)
                     if current_room is None:
@@ -528,6 +668,8 @@ async def game_room_ws(
                             run_uno_bots = True
                         elif game_type == "ludo":
                             run_ludo_bots = True
+                        elif game_type == "304":
+                            run_304_bots = True
 
                 if run_poker_bots:
                     await _run_poker_bot_turns(code, lock)
@@ -537,6 +679,84 @@ async def game_room_ws(
                     await _run_uno_bot_turns(code, lock)
                 elif run_ludo_bots:
                     await _run_ludo_bot_turns(code, lock)
+                elif run_304_bots:
+                    await _run_304_bot_turns(code, lock)
+                continue
+
+            if game_type == "304" and msg_type in ("fill_bots", "bid", "select_trump", "reveal_trump", "play_card", "next_round"):
+                run_304_bots = False
+                resolve_304_params: tuple[int, int] | None = None
+                async with lock:
+                    current_room = await get_room("304", code)
+                    if current_room is None:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": "Room not found."}
+                        )
+                        continue
+                    if not player_id or find_player_color(current_room, player_id) is None:
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "You are not seated at this 304 table."},
+                        )
+                        continue
+
+                    try:
+                        sgs = current_room["game_state"]
+                        if msg_type == "fill_bots":
+                            diff = current_room.get("difficulty") or "medium"
+                            next_sgs = fill_304_bots(sgs, difficulty=diff)
+                            current_room["players"] = sync_table_players_map(next_sgs)
+                        elif msg_type == "bid":
+                            act = str(payload.get("action") or "pass")
+                            amt = payload.get("amount")
+                            next_sgs = place_304_bid(
+                                sgs,
+                                player_id=player_id,
+                                action=act,
+                                amount=int(amt) if amt is not None else None,
+                            )
+                        elif msg_type == "select_trump":
+                            next_sgs = select_304_hidden_trump(
+                                sgs, player_id=player_id, card=str(payload.get("card") or "")
+                            )
+                        elif msg_type == "reveal_trump":
+                            next_sgs = reveal_304_trump(sgs, player_id=player_id)
+                        elif msg_type == "play_card":
+                            next_sgs = play_304_card(
+                                sgs, player_id=player_id, card=str(payload.get("card") or "")
+                            )
+                        else:
+                            if sgs["phase"] != "round_over":
+                                raise ValueError("Next round can only start after the current round finishes.")
+                            next_sgs = start_304_round(sgs)
+                    except ValueError as exc:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": str(exc)}
+                        )
+                        continue
+
+                    current_room["game_state"] = next_sgs
+                    if next_sgs["phase"] == "match_over":
+                        current_room["status"] = "finished"
+                        await _record_match_if_finished(current_room)
+                    elif next_sgs["phase"] != "waiting":
+                        current_room["status"] = "playing"
+
+                    await save_room(current_room)
+                    await room_manager.broadcast_room_state(current_room)
+                    if next_sgs.get("resolving_trick"):
+                        resolve_304_params = (
+                            next_sgs.get("round_number", 0),
+                            next_sgs.get("trick_number", 0),
+                        )
+                    run_304_bots = next_sgs["phase"] in ("bidding", "select_trump", "playing")
+
+                if resolve_304_params is not None:
+                    await _resolve_304_trick_after_delay(
+                        code, resolve_304_params[0], resolve_304_params[1], lock
+                    )
+                if run_304_bots:
+                    await _run_304_bot_turns(code, lock)
                 continue
 
             if game_type == "ludo" and msg_type in ("fill_bots", "start_game", "roll_dice", "move_token"):

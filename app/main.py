@@ -30,6 +30,7 @@ FRONTEND_OMI = FRONTEND_DIR / "omi.html"
 FRONTEND_TICTACTOE = FRONTEND_DIR / "tictactoe.html"
 FRONTEND_UNO = FRONTEND_DIR / "uno.html"
 FRONTEND_LUDO = FRONTEND_DIR / "ludo.html"
+FRONTEND_304 = FRONTEND_DIR / "304.html"
 
 
 @asynccontextmanager
@@ -118,3 +119,10 @@ async def serve_uno() -> FileResponse:
 async def serve_ludo() -> FileResponse:
     """Serve the 2-4 player Ludo board game page."""
     return FileResponse(FRONTEND_LUDO)
+
+
+@app.get("/304", include_in_schema=False)
+@app.get("/304.html", include_in_schema=False)
+async def serve_304() -> FileResponse:
+    """Serve the 304 4-player partnership bidding card game page."""
+    return FileResponse(FRONTEND_304)

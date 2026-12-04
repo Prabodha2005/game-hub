@@ -260,6 +260,7 @@
             <button type="button" data-filter="tictactoe" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Tic-Tac-Toe</button>
             <button type="button" data-filter="uno" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">UNO</button>
             <button type="button" data-filter="ludo" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Ludo</button>
+            <button type="button" data-filter="304" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">304</button>
           </div>
 
           <button
@@ -498,6 +499,19 @@
           <polygon points="18,12 24,18 18,24 12,18" class="fill-[#F5F4F0] stroke-[#7A6338] dark:fill-[#161920]" stroke-width="1.3"/>
         </svg>
       `,
+      '304': `
+        <svg class="h-7 w-7" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <g transform="rotate(-10 14 19)">
+            <rect x="7" y="8" width="13.5" height="18.5" rx="2.2" class="fill-[#F5F4F0] stroke-[#3D6B4F] dark:fill-[#0F1115] dark:stroke-[#6FA883]" stroke-width="1.5"/>
+            <text x="9.5" y="16" font-family="Space Grotesk, sans-serif" font-size="7" font-weight="700" class="fill-[#18181B] dark:fill-[#F3F4F6]">J</text>
+          </g>
+          <g transform="rotate(9 22 18)">
+            <rect x="15" y="7.5" width="14" height="19" rx="2.2" class="fill-[#FFFFFF] stroke-[#7A6338] dark:fill-[#161920] dark:stroke-[#C88E32]" stroke-width="1.6"/>
+            <text x="18" y="16" font-family="Space Grotesk, sans-serif" font-size="7" font-weight="700" class="fill-[#A84438]">9</text>
+            <text x="17" y="24" font-family="JetBrains Mono, monospace" font-size="4.6" font-weight="700" class="fill-[#7A6338] dark:fill-[#C88E32]">304</text>
+          </g>
+        </svg>
+      `,
     };
 
     const CREATE_BUTTON_STYLES = {
@@ -508,6 +522,7 @@
       tictactoe: 'bg-[#3D6B4F] text-[#F5F4F0] hover:bg-[#335A42]',
       uno: 'bg-[#C88E32] text-[#0F1115] hover:bg-[#B47E28]',
       ludo: 'bg-[#3D6B4F] text-[#F5F4F0] hover:bg-[#335A42]',
+      '304': 'bg-[#3D6B4F] text-[#F5F4F0] hover:bg-[#335A42]',
     };
 
     function syncThemeIcons() {
@@ -912,7 +927,8 @@
             gameId === 'omi' ||
             gameId === 'tictactoe' ||
             gameId === 'uno' ||
-            gameId === 'ludo'
+            gameId === 'ludo' ||
+            gameId === '304'
           ) {
             if (btn.dataset.mode === 'multiplayer') {
               window.location.href = `/${gameId}?action=create`;
