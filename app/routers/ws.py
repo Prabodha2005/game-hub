@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from app.core.rooms import (
+    GAME_SEATS,
     find_player_color,
     get_room,
     restart_room_game,
@@ -38,6 +39,8 @@ from app.games.poker.engine import (
     apply_action as apply_poker_action,
     start_hand as start_poker_hand,
 )
+from app.games.tictactoe.bot import choose_best_move as choose_tictactoe_move
+from app.games.tictactoe.engine import apply_move as apply_tictactoe_move
 from app.routers.leaderboard import record_completed_room_match
 
 logger = logging.getLogger(__name__)
@@ -599,7 +602,7 @@ async def game_room_ws(
                         )
                         continue
 
-                    if game_type not in ("checkers", "chess"):
+                    if game_type not in ("checkers", "chess", "tictactoe"):
                         await room_manager.send_personal(
                             websocket,
                             {"type": "error", "message": f"{game_type} is not playable yet."},
@@ -615,7 +618,7 @@ async def game_room_ws(
                             next_state = apply_checkers_step_move(
                                 game_state, from_pos, to_pos
                             )
-                        else:
+                        elif game_type == "chess":
                             next_state = apply_chess_move(
                                 game_state,
                                 from_sq=payload.get("from"),
@@ -623,6 +626,9 @@ async def game_room_ws(
                                 promotion=payload.get("promotion"),
                                 uci=payload.get("uci"),
                             )
+                        else:
+                            cell_val = payload.get("cell")
+                            next_state = apply_tictactoe_move(game_state, cell_val)
                     except ValueError as exc:
                         await room_manager.send_personal(
                             websocket,
@@ -638,10 +644,11 @@ async def game_room_ws(
                     await save_room(current_room)
                     await room_manager.broadcast_room_state(current_room)
 
+                    bot_seat = GAME_SEATS.get(game_type, ("", "black"))[1]
                     if (
                         current_room["mode"] == "bot"
                         and current_room["status"] == "playing"
-                        and next_state["turn"] == "black"
+                        and next_state["turn"] == bot_seat
                     ):
                         bot_turn_needed = True
                         expected_move_count = next_state["move_count"]
@@ -651,10 +658,11 @@ async def game_room_ws(
                     await asyncio.sleep(0.95)
                     async with lock:
                         latest_room = await get_room(game_type, code)
+                        bot_seat = GAME_SEATS.get(game_type, ("", "black"))[1]
                         if (
                             latest_room
                             and latest_room["status"] == "playing"
-                            and latest_room["game_state"]["turn"] == "black"
+                            and latest_room["game_state"]["turn"] == bot_seat
                             and latest_room["game_state"]["move_count"] == expected_move_count
                         ):
                             if game_type == "checkers":
@@ -667,7 +675,7 @@ async def game_room_ws(
                                 bot_state = apply_checkers_sequence(
                                     latest_room["game_state"], bot_seq
                                 )
-                            else:
+                            elif game_type == "chess":
                                 bot_uci = await asyncio.to_thread(
                                     choose_chess_move,
                                     latest_room["game_state"]["fen"],
@@ -675,6 +683,16 @@ async def game_room_ws(
                                 )
                                 bot_state = apply_chess_move(
                                     latest_room["game_state"], uci=bot_uci
+                                )
+                            else:
+                                bot_cell = await asyncio.to_thread(
+                                    choose_tictactoe_move,
+                                    latest_room["game_state"]["board"],
+                                    bot_seat,
+                                    difficulty,
+                                )
+                                bot_state = apply_tictactoe_move(
+                                    latest_room["game_state"], bot_cell
                                 )
 
                             latest_room["game_state"] = bot_state

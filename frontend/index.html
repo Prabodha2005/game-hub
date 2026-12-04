@@ -257,6 +257,7 @@
             <button type="button" data-filter="chess" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Chess</button>
             <button type="button" data-filter="poker" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Poker</button>
             <button type="button" data-filter="omi" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Omi</button>
+            <button type="button" data-filter="tictactoe" class="lb-tab rounded-md px-3 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] transition">Tic-Tac-Toe</button>
           </div>
 
           <button
@@ -466,6 +467,14 @@
           </g>
         </svg>
       `,
+      tictactoe: `
+        <svg class="h-7 w-7" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <path d="M14 7v22M22 7v22M7 14h22M7 22h22" class="stroke-[#71717A] dark:stroke-[#4B5563]" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M8.5 8.5l4 4M12.5 8.5l-4 4" class="stroke-[#C88E32]" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="18" cy="18" r="2.2" class="stroke-[#3D6B4F] dark:stroke-[#6FA883]" stroke-width="1.8"/>
+          <path d="M23.5 23.5l4 4M27.5 23.5l-4 4" class="stroke-[#C88E32]" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      `,
     };
 
     const CREATE_BUTTON_STYLES = {
@@ -473,6 +482,7 @@
       chess: 'bg-[#3A4659] text-[#F5F4F0] hover:bg-[#303A4A]',
       poker: 'bg-[#C88E32] text-[#0F1115] hover:bg-[#B47E28]',
       omi: 'bg-[#3D6B4F] text-[#F5F4F0] hover:bg-[#335A42]',
+      tictactoe: 'bg-[#3D6B4F] text-[#F5F4F0] hover:bg-[#335A42]',
     };
 
     function syncThemeIcons() {
@@ -874,7 +884,8 @@
             gameId === 'checkers' ||
             gameId === 'chess' ||
             gameId === 'poker' ||
-            gameId === 'omi'
+            gameId === 'omi' ||
+            gameId === 'tictactoe'
           ) {
             if (btn.dataset.mode === 'multiplayer') {
               window.location.href = `/${gameId}?action=create`;

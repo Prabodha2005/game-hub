@@ -14,6 +14,7 @@ from fastapi import WebSocket
 from app.core.redis_client import get_redis
 from app.games.checkers.engine import create_initial_state as create_checkers_state
 from app.games.chess.engine import create_initial_state as create_chess_state
+from app.games.tictactoe.engine import create_initial_state as create_tictactoe_state
 from app.games.omi.engine import (
     add_player_to_table as add_omi_player,
     create_initial_state as create_omi_state,
@@ -33,18 +34,20 @@ ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LENGTH = 6
 ROOM_TTL_SECONDS = 7200  # 2 hours
 
-GameType = Literal["checkers", "chess", "poker", "omi"]
+GameType = Literal["checkers", "chess", "poker", "omi", "tictactoe"]
 RoomMode = Literal["multiplayer", "bot"]
-Difficulty = Literal["easy", "medium", "hard"]
+Difficulty = Literal["easy", "medium", "hard", "casual", "unbeatable"]
 
 GAME_STATE_FACTORIES: dict[str, Callable[[], dict[str, Any]]] = {
     "checkers": create_checkers_state,
     "chess": create_chess_state,
+    "tictactoe": create_tictactoe_state,
 }
 
 GAME_SEATS: dict[str, tuple[str, str]] = {
     "checkers": ("red", "black"),
     "chess": ("white", "black"),
+    "tictactoe": ("x", "o"),
 }
 
 

@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tic-Tac-Toe — Modern Tabletop Club</title>
+  <script>
+    (function () {
+      const saved = localStorage.getItem('gamehub_theme');
+      const isDark = saved ? saved === 'dark' : true;
+      document.documentElement.classList.toggle('dark', isDark);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="/static/js/sound.js"></script>
+  <script src="/static/js/identity.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    @keyframes drawStroke {
+      from {
+        stroke-dashoffset: 160;
+      }
+      to {
+        stroke-dashoffset: 0;
+      }
+    }
+    @keyframes drawWinLine {
+      from {
+        stroke-dashoffset: 420;
+      }
+      to {
+        stroke-dashoffset: 0;
+      }
+    }
+    .ttt-stroke-anim {
+      stroke-dasharray: 160;
+      stroke-dashoffset: 0;
+      animation: drawStroke 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .ttt-stroke-anim-delay {
+      stroke-dasharray: 160;
+      stroke-dashoffset: 160;
+      animation: drawStroke 240ms cubic-bezier(0.22, 1, 0.36, 1) 110ms forwards;
+    }
+    .ttt-win-line-anim {
+      stroke-dasharray: 420;
+      stroke-dashoffset: 0;
+      animation: drawWinLine 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#F5F4F0] text-[#18181B] dark:bg-[#0F1115] dark:text-[#F3F4F6] font-sans antialiased transition-colors duration-200 selection:bg-[#C88E32]/25">
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-20 border-b border-[#E2DFD5] bg-[#F5F4F0]/95 dark:border-[#262B36] dark:bg-[#0F1115]/95 backdrop-blur-sm transition-colors duration-200">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
+      <div class="flex items-center gap-3">
+        <a
+          href="/"
+          class="flex h-9 w-9 items-center justify-center rounded-full border border-[#7A6338] bg-[#FFFFFF] font-display text-xs font-bold tracking-wider text-[#18181B] dark:bg-[#161920] dark:text-[#F3F4F6] transition-colors duration-200"
+          title="Return to Game Hub Lobby"
+        >
+          GH
+        </a>
+        <a
+          href="/"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i data-lucide="arrow-left" class="h-3.5 w-3.5"></i>
+          <span>Lobby</span>
+        </a>
+        <div class="h-4 w-px bg-[#E2DFD5] dark:bg-[#262B36]"></div>
+        <div>
+          <h1 class="font-display text-base font-semibold tracking-tight text-[#18181B] dark:text-[#F3F4F6]">
+            Tic-Tac-Toe
+          </h1>
+          <p class="text-[11px] text-[#71717A] dark:text-[#9CA3AF]">3x3 Tactical Grid &bull; X vs O</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Player Handle -->
+        <div class="flex items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200 focus-within:border-[#7A6338]">
+          <i data-lucide="user" class="h-3.5 w-3.5 text-[#71717A] dark:text-[#9CA3AF]"></i>
+          <label for="player-name" class="sr-only">Player Name</label>
+          <input
+            id="player-name"
+            type="text"
+            maxlength="20"
+            placeholder="Guest_01"
+            class="w-28 bg-transparent text-xs font-medium text-[#18181B] placeholder-[#A1A1AA] focus:outline-none dark:text-[#F3F4F6] dark:placeholder-[#6B7280]"
+          />
+          <button
+            id="player-edit-icon"
+            type="button"
+            title="Edit Guest name"
+            class="text-[#71717A] hover:text-[#18181B] dark:text-[#6B7280] dark:hover:text-[#F3F4F6]"
+          >
+            <i data-lucide="pencil" class="h-3 w-3"></i>
+          </button>
+          <span id="player-verified-icon" title="Verified Account" class="hidden text-[#3D6B4F] dark:text-[#C88E32]">
+            <i data-lucide="badge-check" class="h-3.5 w-3.5"></i>
+          </span>
+        </div>
+
+        <!-- WebSocket Status -->
+        <div
+          id="ws-badge"
+          class="hidden items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF]"
+        >
+          <span id="ws-dot" class="h-2 w-2 rounded-full bg-[#71717A]"></span>
+          <span id="ws-label" class="font-mono text-[11px]">Offline</span>
+        </div>
+
+        <!-- Sound Mute Toggle -->
+        <button
+          id="mute-toggle-btn"
+          type="button"
+          title="Toggle sound effects"
+          aria-label="Toggle sound effects"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i id="mute-icon-on" data-lucide="volume-2" class="h-4 w-4 text-[#C88E32]"></i>
+          <i id="mute-icon-off" data-lucide="volume-x" class="hidden h-4 w-4 text-[#71717A] dark:text-[#6B7280]"></i>
+        </button>
+
+        <!-- Light / Dark Theme Toggle -->
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          title="Toggle Light / Dark theme"
+          aria-label="Toggle Light / Dark theme"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i id="theme-icon-sun" data-lucide="sun" class="hidden h-4 w-4 text-[#C88E32]"></i>
+          <i id="theme-icon-moon" data-lucide="moon" class="hidden h-4 w-4 text-[#3A4659]"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-6 py-8">
+    <!-- SETUP VIEW -->
+    <section id="setup-view" class="mx-auto max-w-3xl">
+      <div class="mb-7 text-center">
+        <span class="inline-flex items-center gap-2 rounded-md border border-[#E2DFD5] bg-[#FFFFFF] px-2.5 py-1 font-mono text-[11px] font-medium text-[#7A6338] dark:border-[#7A6338]/60 dark:bg-[#161920] dark:text-[#C88E32]">
+          SELECT MATCH FORMAT
+        </span>
+        <h2 class="mt-3 font-display text-3xl font-bold tracking-tight text-[#18181B] dark:text-[#F3F4F6]">
+          Tic-Tac-Toe
+        </h2>
+        <p class="mt-2 text-sm text-[#52525B] dark:text-[#9CA3AF]">
+          Challenge our Alpha-Beta Minimax bot or open a private 2-player room over WebSockets.
+        </p>
+      </div>
+
+      <div class="grid gap-5 md:grid-cols-2">
+        <!-- Play vs Bot -->
+        <div class="flex flex-col justify-between rounded-xl border border-[#7A6338] bg-[#FFFFFF] p-6 dark:bg-[#161920] transition-colors duration-200">
+          <div>
+            <div class="flex items-center justify-between">
+              <div class="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] text-[#3D6B4F] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#6FA883]">
+                <i data-lucide="cpu" class="h-5 w-5"></i>
+              </div>
+              <span class="font-mono text-[11px] font-medium text-[#7A6338] dark:text-[#C88E32]">SINGLE PLAYER</span>
+            </div>
+            <h3 class="mt-4 font-display text-lg font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+              Play vs. AI Bot
+            </h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+              You play as X with the opening move. Choose Casual for relaxed games or Unbeatable for full Alpha-Beta Minimax.
+            </p>
+
+            <div class="mt-5">
+              <span class="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#71717A] dark:text-[#9CA3AF]">
+                Bot Intelligence
+              </span>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-difficulty="casual"
+                  class="diff-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2.5 text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]"
+                >
+                  Casual
+                </button>
+                <button
+                  type="button"
+                  data-difficulty="unbeatable"
+                  class="diff-btn rounded-lg border border-[#7A6338] bg-[#C88E32]/10 py-2.5 text-xs font-semibold text-[#7A6338] dark:text-[#C88E32] transition"
+                >
+                  Unbeatable
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button
+            id="start-bot-btn"
+            type="button"
+            class="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-[#A84438] px-4 py-2.5 text-sm font-semibold text-[#F5F4F0] transition hover:bg-[#91392E]"
+          >
+            <i data-lucide="play" class="h-4 w-4"></i>
+            <span>Start Bot Match</span>
+          </button>
+        </div>
+
+        <!-- Play with Friend -->
+        <div class="flex flex-col justify-between rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-6 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+          <div>
+            <div class="flex items-center justify-between">
+              <div class="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] text-[#7A6338] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#C88E32]">
+                <i data-lucide="users" class="h-5 w-5"></i>
+              </div>
+              <span class="font-mono text-[11px] font-medium text-[#52525B] dark:text-[#9CA3AF]">ONLINE 1V1</span>
+            </div>
+            <h3 class="mt-4 font-display text-lg font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+              Play with Friend
+            </h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+              Create a 6-character private room code or join an active game directly.
+            </p>
+
+            <button
+              id="create-room-btn"
+              type="button"
+              class="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-[#3D6B4F] px-4 py-2.5 text-sm font-semibold text-[#F5F4F0] transition hover:bg-[#335A42]"
+            >
+              <i data-lucide="plus-circle" class="h-4 w-4"></i>
+              <span>Create Private Room</span>
+            </button>
+          </div>
+
+          <form id="join-room-form" class="mt-5 border-t border-[#E2DFD5] pt-4 dark:border-[#262B36]">
+            <label for="join-code-input" class="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#71717A] dark:text-[#9CA3AF]">
+              Or Join with Code
+            </label>
+            <div class="flex gap-2">
+              <input
+                id="join-code-input"
+                type="text"
+                maxlength="6"
+                placeholder="A7K9P2"
+                class="w-full rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-center font-mono text-sm font-semibold uppercase tracking-[0.22em] text-[#18181B] placeholder-[#A1A1AA] focus:border-[#7A6338] focus:outline-none dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#F3F4F6] dark:placeholder-[#4B5563]"
+              />
+              <button
+                type="submit"
+                class="rounded-lg bg-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#18181B] transition hover:bg-[#D5D8DF] dark:bg-[#2B3240] dark:text-[#F3F4F6] dark:hover:bg-[#353D4E]"
+              >
+                Join
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME VIEW -->
+    <section id="game-view" class="hidden">
+      <div class="grid gap-7 lg:grid-cols-12 lg:items-start">
+        <!-- LEFT / CENTER: 3x3 BOARD -->
+        <div class="mx-auto w-full max-w-[490px] lg:col-span-7">
+          <!-- Top Player Bar -->
+          <div id="top-player-bar" class="mb-3 flex items-center justify-between rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] px-4 py-3 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="flex items-center gap-3">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg border border-[#3D6B4F]/40 bg-[#3D6B4F]/15 font-display text-sm font-bold text-[#3D6B4F] dark:text-[#6FA883]" id="top-symbol-badge">O</span>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span id="top-player-name" class="font-display text-sm font-semibold text-[#18181B] dark:text-[#F3F4F6]">Opponent</span>
+                  <span id="top-role-badge" class="hidden rounded border border-[#E2DFD5] bg-[#F5F4F0] px-1.5 py-0.5 font-mono text-[10px] text-[#71717A] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">YOU</span>
+                </div>
+                <p id="top-player-sub" class="font-mono text-[11px] text-[#71717A] dark:text-[#9CA3AF]">Second player</p>
+              </div>
+            </div>
+            <div id="top-turn-pill" class="hidden items-center gap-1.5 rounded-md border border-[#7A6338]/60 bg-[#C88E32]/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#7A6338] dark:text-[#C88E32]">
+              <span class="h-1.5 w-1.5 rounded-full bg-[#C88E32]"></span>
+              <span>Turn</span>
+            </div>
+          </div>
+
+          <!-- Matte Slate & Emerald Tabletop Frame -->
+          <div class="rounded-2xl border border-[#2D4339] bg-[#1D2D26] p-4 shadow-xl sm:p-6">
+            <!-- Top column labels -->
+            <div class="mb-2 grid grid-cols-3 pl-5 text-center font-mono text-[10px] font-semibold text-[#9EB5A8]">
+              <span>A</span>
+              <span>B</span>
+              <span>C</span>
+            </div>
+
+            <div class="flex items-stretch gap-2">
+              <!-- Row labels -->
+              <div class="grid grid-rows-3 items-center font-mono text-[10px] font-semibold text-[#9EB5A8]">
+                <span>1</span>
+                <span>2</span>
+                <span>3</span>
+              </div>
+
+              <!-- Board Matrix + SVG Strike Overlay -->
+              <div class="relative aspect-square w-full flex-1 rounded-xl border border-[#355245] bg-[#16231E] p-2.5 sm:p-3">
+                <div id="ttt-grid" class="grid h-full w-full grid-cols-3 grid-rows-3 gap-2.5 sm:gap-3">
+                  <!-- 9 cells injected dynamically -->
+                </div>
+                <svg
+                  id="win-line-svg"
+                  class="pointer-events-none absolute inset-0 h-full w-full p-2.5 sm:p-3"
+                  viewBox="0 0 300 300"
+                  aria-hidden="true"
+                ></svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Player Bar -->
+          <div id="bottom-player-bar" class="mt-3 flex items-center justify-between rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] px-4 py-3 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="flex items-center gap-3">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg border border-[#7A6338]/60 bg-[#C88E32]/15 font-display text-sm font-bold text-[#7A6338] dark:text-[#C88E32]" id="bottom-symbol-badge">X</span>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span id="bottom-player-name" class="font-display text-sm font-semibold text-[#18181B] dark:text-[#F3F4F6]">You</span>
+                  <span id="bottom-role-badge" class="hidden rounded border border-[#E2DFD5] bg-[#F5F4F0] px-1.5 py-0.5 font-mono text-[10px] text-[#71717A] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">YOU</span>
+                </div>
+                <p id="bottom-player-sub" class="font-mono text-[11px] text-[#71717A] dark:text-[#9CA3AF]">Opening move</p>
+              </div>
+            </div>
+            <div id="bottom-turn-pill" class="hidden items-center gap-1.5 rounded-md border border-[#7A6338]/60 bg-[#C88E32]/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#7A6338] dark:text-[#C88E32]">
+              <span class="h-1.5 w-1.5 rounded-full bg-[#C88E32]"></span>
+              <span>Turn</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT SIDE PANEL -->
+        <aside class="space-y-4 lg:col-span-5">
+          <!-- Match Status & Session Tally -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="flex items-center justify-between border-b border-[#E2DFD5] pb-3.5 dark:border-[#262B36]">
+              <div>
+                <span class="font-mono text-[10px] uppercase tracking-wider text-[#71717A] dark:text-[#6B7280]">Match Status</span>
+                <h3 id="turn-headline" class="mt-0.5 font-display text-lg font-bold text-[#18181B] dark:text-[#F3F4F6]">
+                  X to move
+                </h3>
+              </div>
+              <span id="mode-pill" class="rounded-md border border-[#E2DFD5] bg-[#F5F4F0] px-2.5 py-1 font-mono text-[11px] font-medium text-[#52525B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                MODE
+              </span>
+            </div>
+
+            <p id="turn-subtext" class="mt-3 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+              Click any empty cell on your turn to place your mark.
+            </p>
+
+            <!-- Rematch Quick Banner when finished -->
+            <div id="rematch-banner" class="hidden mt-4 rounded-lg border border-[#7A6338]/60 bg-[#C88E32]/10 p-3">
+              <div class="flex items-center justify-between gap-3">
+                <span id="winner-banner-text" class="text-xs font-semibold text-[#7A6338] dark:text-[#C88E32]">
+                  Match complete
+                </span>
+                <button
+                  id="quick-rematch-btn"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 rounded-lg bg-[#C88E32] px-3 py-1.5 text-xs font-semibold text-[#0F1115] transition hover:bg-[#B47E28]"
+                >
+                  <i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>
+                  <span>Rematch</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Session Scoreboard -->
+            <div class="mt-4 grid grid-cols-3 gap-2.5 border-t border-[#E2DFD5] pt-4 dark:border-[#262B36]">
+              <div class="rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] p-2.5 text-center dark:border-[#262B36] dark:bg-[#0F1115]">
+                <span class="font-mono text-[10px] font-semibold uppercase text-[#7A6338] dark:text-[#C88E32]">X Wins</span>
+                <p id="score-x" class="mt-0.5 font-mono text-lg font-bold text-[#18181B] dark:text-[#F3F4F6]">0</p>
+              </div>
+              <div class="rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] p-2.5 text-center dark:border-[#262B36] dark:bg-[#0F1115]">
+                <span class="font-mono text-[10px] font-semibold uppercase text-[#71717A] dark:text-[#9CA3AF]">Draws</span>
+                <p id="score-draw" class="mt-0.5 font-mono text-lg font-bold text-[#18181B] dark:text-[#F3F4F6]">0</p>
+              </div>
+              <div class="rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] p-2.5 text-center dark:border-[#262B36] dark:bg-[#0F1115]">
+                <span class="font-mono text-[10px] font-semibold uppercase text-[#3D6B4F] dark:text-[#6FA883]">O Wins</span>
+                <p id="score-o" class="mt-0.5 font-mono text-lg font-bold text-[#18181B] dark:text-[#F3F4F6]">0</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Room Code Card -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[10px] uppercase tracking-wider text-[#71717A] dark:text-[#6B7280]">Room Code</span>
+              <button
+                id="copy-code-btn"
+                type="button"
+                class="inline-flex items-center gap-1 rounded border border-[#E2DFD5] bg-[#F5F4F0] px-2 py-1 text-[11px] font-medium text-[#52525B] transition hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6]"
+              >
+                <i data-lucide="copy" class="h-3 w-3"></i>
+                <span>Copy</span>
+              </button>
+            </div>
+            <p id="room-code-display" class="mt-2 font-mono text-2xl font-bold tracking-[0.24em] text-[#18181B] dark:text-[#F3F4F6]">
+              ------
+            </p>
+            <div id="invite-link-row" class="mt-3">
+              <button
+                id="copy-link-btn"
+                type="button"
+                class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-xs font-medium text-[#52525B] transition hover:border-[#7A6338] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF] dark:hover:border-[#7A6338] dark:hover:text-[#F3F4F6]"
+              >
+                <i data-lucide="link" class="h-3.5 w-3.5"></i>
+                <span>Copy Invite Link</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Move History -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="mb-2.5 flex items-center justify-between">
+              <h3 class="font-display text-xs font-semibold uppercase tracking-wider text-[#52525B] dark:text-[#9CA3AF]">
+                Move Log
+              </h3>
+              <span id="move-count-label" class="font-mono text-[11px] text-[#71717A] dark:text-[#6B7280]">0 moves</span>
+            </div>
+            <div id="move-history-list" class="max-h-36 space-y-1 overflow-y-auto pr-1 font-mono text-[11px] text-[#52525B] dark:text-[#9CA3AF]">
+              <p class="text-[#71717A] dark:text-[#6B7280]">No moves played yet.</p>
+            </div>
+          </div>
+
+          <!-- Controls -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="grid grid-cols-2 gap-2.5">
+              <button
+                id="restart-btn"
+                type="button"
+                class="flex items-center justify-center gap-1.5 rounded-lg bg-[#3D6B4F] px-3 py-2.5 text-xs font-semibold text-[#F5F4F0] transition hover:bg-[#335A42]"
+              >
+                <i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>
+                <span>Rematch</span>
+              </button>
+              <button
+                id="leave-room-btn"
+                type="button"
+                class="flex items-center justify-center gap-1.5 rounded-lg bg-[#E5E7EB] px-3 py-2.5 text-xs font-semibold text-[#18181B] transition hover:bg-[#D5D8DF] dark:bg-[#2B3240] dark:text-[#F3F4F6] dark:hover:bg-[#353D4E]"
+              >
+                <i data-lucide="sliders-horizontal" class="h-3.5 w-3.5"></i>
+                <span>New Mode</span>
+              </button>
+            </div>
+            <a
+              href="/"
+              class="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-xs font-medium text-[#52525B] transition hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+            >
+              <i data-lucide="arrow-left" class="h-3.5 w-3.5"></i>
+              <span>Back to Game Hub Lobby</span>
+            </a>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Banner -->
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-6 right-6 z-50 translate-y-4 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-4 py-2.5 text-xs font-medium text-[#18181B] opacity-0 shadow-lg transition-all duration-200 dark:border-[#262B36] dark:bg-[#161920] dark:text-[#F3F4F6]"
+    role="status"
+    aria-live="polite"
+  ></div>
+
+  <script>
+    const state = {
+      playerId: null,
+      playerColor: null, // 'x' | 'o'
+      roomCode: null,
+      room: null,
+      ws: null,
+      pingInterval: null,
+      reconnectTimer: null,
+      selectedDifficulty: 'unbeatable',
+      intentionalClose: false,
+      prevMoveCount: 0,
+      prevWinner: null,
+      animatedCells: new Set(),
+      animatedWinLineKey: '',
+      sessionScore: { x: 0, o: 0, draw: 0 },
+      scoredMatchKey: '',
+    };
+
+    function syncThemeIcons() {
+      const isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-icon-sun').classList.toggle('hidden', !isDark);
+      document.getElementById('theme-icon-moon').classList.toggle('hidden', isDark);
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('gamehub_theme', isDark ? 'dark' : 'light');
+      syncThemeIcons();
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-4');
+      }, 3200);
+    }
+
+    function getOrCreatePlayerId() {
+      let pid = sessionStorage.getItem('gamehub_player_id');
+      if (!pid) {
+        pid = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
+        sessionStorage.setItem('gamehub_player_id', pid);
+      }
+      return pid;
+    }
+
+    function getPlayerName() {
+      return PlayerIdentity.getPlayerName();
+    }
+
+    function initPlayerInput() {
+      PlayerIdentity.init({
+        onNameChange: (cleaned) => {
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            sendWs({ type: 'update_name', name: cleaned });
+          }
+          showToast(`Player handle saved as "${cleaned}"`);
+        },
+      });
+    }
+
+    function setWsStatus(status, text) {
+      const badge = document.getElementById('ws-badge');
+      const dot = document.getElementById('ws-dot');
+      const label = document.getElementById('ws-label');
+      badge.classList.remove('hidden');
+      badge.classList.add('flex');
+      dot.className =
+        status === 'connected'
+          ? 'h-2 w-2 rounded-full bg-[#3D6B4F] dark:bg-[#589970]'
+          : status === 'connecting'
+          ? 'h-2 w-2 rounded-full bg-[#C88E32] animate-pulse'
+          : 'h-2 w-2 rounded-full bg-[#A84438]';
+      label.textContent = text;
+    }
+
+    function showSetupView() {
+      document.getElementById('setup-view').classList.remove('hidden');
+      document.getElementById('game-view').classList.add('hidden');
+      document.getElementById('ws-badge').classList.add('hidden');
+    }
+
+    function showGameView() {
+      document.getElementById('setup-view').classList.add('hidden');
+      document.getElementById('game-view').classList.remove('hidden');
+    }
+
+    async function createRoom(mode) {
+      try {
+        const res = await fetch('/api/lobby/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            game_type: 'tictactoe',
+            mode,
+            player_name: getPlayerName(),
+            player_id: state.playerId,
+            difficulty: state.selectedDifficulty,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not create room');
+        enterRoomSession(data);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function joinRoomByCode(code) {
+      const cleanCode = code.trim().toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(cleanCode)) {
+        showToast('Enter a valid 6-character room code.');
+        return;
+      }
+      try {
+        const res = await fetch(`/api/lobby/rooms/${cleanCode}/join`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            player_name: getPlayerName(),
+            player_id: state.playerId,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not join room');
+        enterRoomSession(data);
+      } catch (err) {
+        showToast(err.message);
+        window.history.replaceState({}, '', '/tictactoe');
+        showSetupView();
+      }
+    }
+
+    function resolveMyColor(room) {
+      if (!room || !room.players) return null;
+      for (const sym of ['x', 'o']) {
+        if (room.players[sym] && room.players[sym].id === state.playerId) {
+          return sym;
+        }
+      }
+      return null;
+    }
+
+    function triggerAudio(room) {
+      const gs = room?.game_state;
+      if (!gs) return;
+      const moveCount = gs.move_count || 0;
+      const winner = gs.winner;
+
+      if (moveCount > state.prevMoveCount) {
+        SoundFX.playMove();
+      }
+      if (winner && state.prevWinner === null) {
+        if (winner === 'draw') {
+          SoundFX.playDraw();
+        } else if (state.playerColor && winner === state.playerColor) {
+          SoundFX.playWin();
+        } else {
+          SoundFX.playLose();
+        }
+      }
+      state.prevMoveCount = moveCount;
+      state.prevWinner = winner;
+    }
+
+    function enterRoomSession(sessionData) {
+      state.roomCode = sessionData.room_code;
+      state.playerId = sessionData.player_id;
+      sessionStorage.setItem('gamehub_player_id', state.playerId);
+      state.room = sessionData.room;
+      state.playerColor = resolveMyColor(state.room) || sessionData.color;
+      state.prevMoveCount = state.room?.game_state?.move_count || 0;
+      state.prevWinner = state.room?.game_state?.winner ?? null;
+      state.animatedCells.clear();
+      state.animatedWinLineKey = '';
+      state.sessionScore = { x: 0, o: 0, draw: 0 };
+      state.scoredMatchKey = '';
+
+      window.history.replaceState({}, '', `/tictactoe?room=${state.roomCode}`);
+      showGameView();
+      renderBoard();
+      connectWebSocket();
+    }
+
+    function disconnectWebSocket() {
+      state.intentionalClose = true;
+      clearInterval(state.pingInterval);
+      clearTimeout(state.reconnectTimer);
+      if (state.ws) {
+        state.ws.close();
+        state.ws = null;
+      }
+    }
+
+    function connectWebSocket() {
+      disconnectWebSocket();
+      state.intentionalClose = false;
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws/tictactoe/${state.roomCode}?player_id=${encodeURIComponent(state.playerId)}`;
+
+      setWsStatus('connecting', 'Connecting');
+      const ws = new WebSocket(wsUrl);
+      state.ws = ws;
+
+      ws.onopen = () => {
+        setWsStatus('connected', 'Live');
+        state.pingInterval = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping' }));
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'state_update' && msg.room) {
+          state.room = msg.room;
+          state.playerColor = resolveMyColor(state.room);
+          triggerAudio(state.room);
+          renderBoard();
+        } else if (msg.type === 'error') {
+          showToast(msg.message || 'Invalid move');
+        }
+      };
+
+      ws.onclose = () => {
+        clearInterval(state.pingInterval);
+        if (!state.intentionalClose && state.roomCode) {
+          setWsStatus('disconnected', 'Reconnecting');
+          state.reconnectTimer = setTimeout(connectWebSocket, 1500);
+        }
+      };
+
+      ws.onerror = () => {
+        setWsStatus('disconnected', 'Error');
+      };
+    }
+
+    function sendWs(payload) {
+      if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+        showToast('Not connected to game server yet.');
+        return;
+      }
+      state.ws.send(JSON.stringify(payload));
+    }
+
+    function renderMarkSvg(symbol, animate) {
+      if (symbol === 'x') {
+        const cls1 = animate ? 'ttt-stroke-anim' : '';
+        const cls2 = animate ? 'ttt-stroke-anim-delay' : '';
+        return `
+          <svg class="h-14 w-14 sm:h-16 sm:w-16" viewBox="0 0 80 80" fill="none" aria-label="X">
+            <line x1="20" y1="20" x2="60" y2="60" stroke="#E5A93C" stroke-width="7.5" stroke-linecap="round" class="${cls1}"/>
+            <line x1="60" y1="20" x2="20" y2="60" stroke="#E5A93C" stroke-width="7.5" stroke-linecap="round" class="${cls2}"/>
+          </svg>
+        `;
+      }
+      if (symbol === 'o') {
+        const cls = animate ? 'ttt-stroke-anim' : '';
+        return `
+          <svg class="h-14 w-14 sm:h-16 sm:w-16" viewBox="0 0 80 80" fill="none" aria-label="O">
+            <circle cx="40" cy="40" r="21" stroke="#E8EFEA" stroke-width="7.5" stroke-linecap="round" class="${cls}"/>
+          </svg>
+        `;
+      }
+      return '';
+    }
+
+    function renderWinningLineOverlay(winLine, winnerSymbol) {
+      const svgEl = document.getElementById('win-line-svg');
+      if (!winLine || winLine.length !== 3) {
+        svgEl.innerHTML = '';
+        state.animatedWinLineKey = '';
+        return;
+      }
+
+      const startIdx = winLine[0];
+      const endIdx = winLine[2];
+      const x1 = 50 + (startIdx % 3) * 100;
+      const y1 = 50 + Math.floor(startIdx / 3) * 100;
+      const x2 = 50 + (endIdx % 3) * 100;
+      const y2 = 50 + Math.floor(endIdx / 3) * 100;
+
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = (dx / len) * 26;
+      const uy = (dy / len) * 26;
+
+      const lineKey = `${winLine.join('-')}:${winnerSymbol}`;
+      const animClass = state.animatedWinLineKey !== lineKey ? 'ttt-win-line-anim' : '';
+      state.animatedWinLineKey = lineKey;
+      const strokeColor = winnerSymbol === 'x' ? '#E5A93C' : '#E8EFEA';
+
+      svgEl.innerHTML = `
+        <line
+          x1="${x1 - ux}"
+          y1="${y1 - uy}"
+          x2="${x2 + ux}"
+          y2="${y2 + uy}"
+          stroke="${strokeColor}"
+          stroke-width="7"
+          stroke-linecap="round"
+          opacity="0.92"
+          class="${animClass}"
+        />
+      `;
+    }
+
+    function renderBoard() {
+      if (!state.room || !state.room.game_state) return;
+      const room = state.room;
+      const gs = room.game_state;
+      const board = gs.board || [];
+      const winSet = new Set(gs.winning_line || []);
+
+      if (gs.move_count === 0) {
+        state.animatedCells.clear();
+        state.scoredMatchKey = '';
+      }
+
+      // Tally session scoreboard once per completed game
+      if (gs.winner && !state.scoredMatchKey) {
+        state.scoredMatchKey = `${gs.move_count}:${gs.winner}:${(gs.moves || []).map((m) => m.cell).join(',')}`;
+        if (gs.winner === 'x') state.sessionScore.x += 1;
+        else if (gs.winner === 'o') state.sessionScore.o += 1;
+        else if (gs.winner === 'draw') state.sessionScore.draw += 1;
+      }
+
+      document.getElementById('score-x').textContent = state.sessionScore.x;
+      document.getElementById('score-draw').textContent = state.sessionScore.draw;
+      document.getElementById('score-o').textContent = state.sessionScore.o;
+
+      // Player Bars (put my symbol on bottom if I'm O, otherwise X bottom / O top)
+      const mySymbol = state.playerColor === 'o' ? 'o' : 'x';
+      const oppSymbol = mySymbol === 'x' ? 'o' : 'x';
+      const bottomPlayer = room.players?.[bottomSym(mySymbol)];
+      const topPlayer = room.players?.[oppSymbol];
+
+      function bottomSym(s) {
+        return s;
+      }
+
+      const topBadge = document.getElementById('top-symbol-badge');
+      topBadge.textContent = oppSymbol.toUpperCase();
+      topBadge.className =
+        oppSymbol === 'x'
+          ? 'flex h-7 w-7 items-center justify-center rounded-lg border border-[#7A6338]/60 bg-[#C88E32]/15 font-display text-sm font-bold text-[#7A6338] dark:text-[#C88E32]'
+          : 'flex h-7 w-7 items-center justify-center rounded-lg border border-[#3D6B4F]/40 bg-[#3D6B4F]/15 font-display text-sm font-bold text-[#3D6B4F] dark:text-[#6FA883]';
+
+      const bottomBadge = document.getElementById('bottom-symbol-badge');
+      bottomBadge.textContent = mySymbol.toUpperCase();
+      bottomBadge.className =
+        mySymbol === 'x'
+          ? 'flex h-7 w-7 items-center justify-center rounded-lg border border-[#7A6338]/60 bg-[#C88E32]/15 font-display text-sm font-bold text-[#7A6338] dark:text-[#C88E32]'
+          : 'flex h-7 w-7 items-center justify-center rounded-lg border border-[#3D6B4F]/40 bg-[#3D6B4F]/15 font-display text-sm font-bold text-[#3D6B4F] dark:text-[#6FA883]';
+
+      document.getElementById('top-player-name').textContent = topPlayer ? topPlayer.name : 'Waiting for opponent...';
+      document.getElementById('top-player-sub').textContent = topPlayer
+        ? (topPlayer.is_bot ? 'AI Engine' : topPlayer.connected ? 'Connected' : 'Joined')
+        : 'Share room code';
+      document.getElementById('top-role-badge').classList.toggle('hidden', state.playerColor !== oppSymbol);
+
+      document.getElementById('bottom-player-name').textContent = bottomPlayer ? bottomPlayer.name : 'Waiting...';
+      document.getElementById('bottom-player-sub').textContent = bottomPlayer
+        ? (bottomPlayer.is_bot ? 'AI Engine' : bottomPlayer.connected ? 'Connected' : 'Joined')
+        : 'Seat open';
+      document.getElementById('bottom-role-badge').classList.toggle('hidden', state.playerColor !== mySymbol);
+
+      const isPlaying = room.status === 'playing' && gs.winner === null;
+      document.getElementById('top-turn-pill').classList.toggle('hidden', !(isPlaying && gs.turn === oppSymbol));
+      document.getElementById('top-turn-pill').classList.toggle('flex', isPlaying && gs.turn === oppSymbol);
+      document.getElementById('bottom-turn-pill').classList.toggle('hidden', !(isPlaying && gs.turn === mySymbol));
+      document.getElementById('bottom-turn-pill').classList.toggle('flex', isPlaying && gs.turn === mySymbol);
+
+      // Render 9 cells
+      const canInteract = isPlaying && state.playerColor === gs.turn;
+      const gridEl = document.getElementById('ttt-grid');
+      gridEl.innerHTML = board
+        .map((cell, idx) => {
+          const isWinCell = winSet.has(idx);
+          const isLastMove = gs.last_move === idx;
+          const clickable = canInteract && cell === null;
+          const cellBg = isWinCell
+            ? 'bg-[#29473A] border-[#C88E32]'
+            : isLastMove
+            ? 'bg-[#22392F] border-[#7A6338]'
+            : 'bg-[#1D3027] border-[#2E483C]';
+          const hoverClass = clickable
+            ? 'cursor-pointer hover:bg-[#263F34] hover:border-[#7A6338]/70 active:scale-[0.98]'
+            : 'cursor-default';
+
+          let innerHtml = '';
+          if (cell !== null) {
+            const cellKey = `${idx}:${cell}`;
+            const isNew = !state.animatedCells.has(cellKey);
+            state.animatedCells.add(cellKey);
+            innerHtml = renderMarkSvg(cell, isNew);
+          } else if (clickable) {
+            innerHtml = `
+              <span class="opacity-0 group-hover:opacity-25 transition-opacity duration-150 font-display text-4xl font-bold ${
+                mySymbol === 'x' ? 'text-[#E5A93C]' : 'text-[#E8EFEA]'
+              }">
+                ${mySymbol.toUpperCase()}
+              </span>
+            `;
+          }
+
+          return `
+            <button
+              type="button"
+              data-cell="${idx}"
+              ${clickable ? '' : 'disabled'}
+              class="ttt-cell group flex items-center justify-center rounded-xl border ${cellBg} ${hoverClass} transition-all duration-200 focus:outline-none"
+              aria-label="Square ${idx + 1}"
+            >
+              ${innerHtml}
+            </button>
+          `;
+        })
+        .join('');
+
+      gridEl.querySelectorAll('.ttt-cell').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.disabled) return;
+          sendWs({ type: 'move', cell: Number(btn.dataset.cell) });
+        });
+      });
+
+      renderWinningLineOverlay(gs.winning_line, gs.winner);
+
+      // Status Panel
+      const headline = document.getElementById('turn-headline');
+      const subtext = document.getElementById('turn-subtext');
+      const rematchBanner = document.getElementById('rematch-banner');
+      const winnerBannerText = document.getElementById('winner-banner-text');
+
+      if (room.status === 'waiting') {
+        headline.textContent = 'Waiting for Opponent';
+        subtext.textContent = `Share room code ${room.room_code} to begin the match.`;
+        rematchBanner.classList.add('hidden');
+      } else if (gs.winner === 'draw') {
+        headline.textContent = 'Match Drawn';
+        subtext.textContent = 'All 9 squares filled cleanly with no winning trio.';
+        winnerBannerText.textContent = 'Draw — ready for another round?';
+        rematchBanner.classList.remove('hidden');
+      } else if (gs.winner) {
+        const winPlayer = room.players?.[gs.winner];
+        const iWon = state.playerColor === gs.winner;
+        headline.textContent = iWon ? 'You Won!' : `${winPlayer?.name || gs.winner.toUpperCase()} Wins`;
+        subtext.textContent = `${gs.winner.toUpperCase()} completed a 3-in-a-row line.`;
+        winnerBannerText.textContent = iWon ? 'Victory recorded!' : `${winPlayer?.name || gs.winner.toUpperCase()} took the round`;
+        rematchBanner.classList.remove('hidden');
+      } else {
+        rematchBanner.classList.add('hidden');
+        const activePlayer = room.players?.[gs.turn];
+        headline.textContent =
+          state.playerColor === gs.turn
+            ? 'Your Turn'
+            : `${activePlayer?.name || gs.turn.toUpperCase()}'s Turn`;
+        subtext.textContent =
+          state.playerColor === gs.turn
+            ? `Place ${mySymbol.toUpperCase()} on any open cell.`
+            : `Waiting for ${activePlayer?.name || gs.turn.toUpperCase()}...`;
+      }
+
+      // Room Info & Mode
+      document.getElementById('room-code-display').textContent = room.room_code;
+      const modePill = document.getElementById('mode-pill');
+      const inviteRow = document.getElementById('invite-link-row');
+      if (room.mode === 'bot') {
+        modePill.textContent = `BOT · ${(room.difficulty || 'unbeatable').toUpperCase()}`;
+        inviteRow.classList.add('hidden');
+      } else {
+        modePill.textContent = 'ONLINE 1V1';
+        inviteRow.classList.remove('hidden');
+      }
+
+      // Move History
+      const moves = gs.moves || [];
+      document.getElementById('move-count-label').textContent = `${moves.length} move${moves.length === 1 ? '' : 's'}`;
+      const historyEl = document.getElementById('move-history-list');
+      if (!moves.length) {
+        historyEl.innerHTML = '<p class="text-[#71717A] dark:text-[#6B7280]">No moves played yet.</p>';
+      } else {
+        historyEl.innerHTML = moves
+          .slice()
+          .reverse()
+          .map((m, idx) => {
+            const moveNo = moves.length - idx;
+            const symColor = m.symbol === 'x' ? 'text-[#7A6338] dark:text-[#C88E32]' : 'text-[#3D6B4F] dark:text-[#6FA883]';
+            return `
+              <div class="flex items-center justify-between rounded border border-[#E2DFD5]/70 bg-[#F5F4F0] px-2.5 py-1 dark:border-[#262B36]/80 dark:bg-[#0F1115]">
+                <span>#${moveNo} <strong class="${symColor}">${m.symbol.toUpperCase()}</strong></span>
+                <span>${m.coord}</span>
+              </div>
+            `;
+          })
+          .join('');
+      }
+    }
+
+    // Difficulty buttons
+    document.querySelectorAll('.diff-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        SoundFX.playSelect();
+        state.selectedDifficulty = btn.dataset.difficulty;
+        document.querySelectorAll('.diff-btn').forEach((other) => {
+          const active = other === btn;
+          other.className = active
+            ? 'diff-btn rounded-lg border border-[#7A6338] bg-[#C88E32]/10 py-2.5 text-xs font-semibold text-[#7A6338] dark:text-[#C88E32] transition'
+            : 'diff-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2.5 text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]';
+        });
+      });
+    });
+
+    document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
+    document.getElementById('start-bot-btn').addEventListener('click', () => createRoom('bot'));
+    document.getElementById('create-room-btn').addEventListener('click', () => createRoom('multiplayer'));
+
+    document.getElementById('join-room-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      joinRoomByCode(document.getElementById('join-code-input').value);
+    });
+
+    const triggerRematch = () => {
+      SoundFX.playSelect();
+      sendWs({ type: 'restart' });
+    };
+    document.getElementById('restart-btn').addEventListener('click', triggerRematch);
+    document.getElementById('quick-rematch-btn').addEventListener('click', triggerRematch);
+
+    document.getElementById('leave-room-btn').addEventListener('click', () => {
+      disconnectWebSocket();
+      state.roomCode = null;
+      state.room = null;
+      state.playerColor = null;
+      window.history.replaceState({}, '', '/tictactoe');
+      showSetupView();
+    });
+
+    document.getElementById('copy-code-btn').addEventListener('click', async () => {
+      if (!state.roomCode) return;
+      await navigator.clipboard.writeText(state.roomCode);
+      showToast(`Copied room code ${state.roomCode}`);
+    });
+
+    document.getElementById('copy-link-btn').addEventListener('click', async () => {
+      if (!state.roomCode) return;
+      const inviteUrl = `${window.location.origin}/tictactoe?room=${state.roomCode}`;
+      await navigator.clipboard.writeText(inviteUrl);
+      showToast('Copied invite link.');
+    });
+
+    // Boot
+    lucide.createIcons();
+    syncThemeIcons();
+    SoundFX.bindToggleButton({
+      buttonId: 'mute-toggle-btn',
+      iconOnId: 'mute-icon-on',
+      iconOffId: 'mute-icon-off',
+    });
+    state.playerId = getOrCreatePlayerId();
+    initPlayerInput();
+
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    const actionParam = params.get('action');
+
+    if (roomParam) {
+      joinRoomByCode(roomParam);
+    } else if (actionParam === 'create') {
+      createRoom('multiplayer');
+    } else {
+      showSetupView();
+    }
+  </script>
+</body>
+</html>
