@@ -27,6 +27,12 @@ from app.games.poker.engine import (
     mask_state_for_viewer as mask_poker_state,
     reset_table_match as reset_poker_match,
 )
+from app.games.uno.engine import (
+    add_player_to_table as add_uno_player,
+    create_initial_state as create_uno_state,
+    mask_state_for_viewer as mask_uno_state,
+    reset_match as reset_uno_match,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,9 +40,11 @@ ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LENGTH = 6
 ROOM_TTL_SECONDS = 7200  # 2 hours
 
-GameType = Literal["checkers", "chess", "poker", "omi", "tictactoe"]
+GameType = Literal["checkers", "chess", "poker", "omi", "tictactoe", "uno"]
 RoomMode = Literal["multiplayer", "bot"]
 Difficulty = Literal["easy", "medium", "hard", "casual", "unbeatable"]
+
+MULTI_SEAT_GAMES: tuple[str, ...] = ("poker", "omi", "uno")
 
 GAME_STATE_FACTORIES: dict[str, Callable[[], dict[str, Any]]] = {
     "checkers": create_checkers_state,
@@ -73,6 +81,8 @@ def public_game_state(
         return mask_poker_state(state, viewer_player_id)
     if game_type == "omi":
         return mask_omi_state(state, viewer_player_id)
+    if game_type == "uno":
+        return mask_uno_state(state, viewer_player_id)
     return {
         key: value
         for key, value in state.items()
@@ -153,7 +163,7 @@ async def create_room(
     bot_count: int = 3,
 ) -> tuple[dict[str, Any], str, str]:
     """Create a new game room in Redis and return (room, player_id, seat_key)."""
-    if game_type not in GAME_STATE_FACTORIES and game_type not in ("poker", "omi"):
+    if game_type not in GAME_STATE_FACTORIES and game_type not in MULTI_SEAT_GAMES:
         raise ValueError(f"Game '{game_type}' is not available yet.")
 
     redis = get_redis()
@@ -210,6 +220,27 @@ async def create_room(
         await save_room(room)
         return room, pid, "seat_0"
 
+    if game_type == "uno":
+        uno_state = create_uno_state(
+            creator_id=pid,
+            creator_name=clean_name,
+            mode=mode,
+            bot_count=bot_count,
+            difficulty=difficulty,
+        )
+        room = {
+            "room_code": room_code,
+            "game_type": "uno",
+            "mode": mode,
+            "difficulty": difficulty if mode == "bot" else None,
+            "status": "playing" if mode == "bot" else "waiting",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "players": sync_table_players_map(uno_state),
+            "game_state": uno_state,
+        }
+        await save_room(room)
+        return room, pid, "seat_0"
+
     first_seat, second_seat = GAME_SEATS[game_type]
 
     players: dict[str, Any] = {
@@ -261,8 +292,13 @@ async def join_room(
     clean_name = player_name.strip()[:24] or "Guest_02"
     players = room["players"]
 
-    if room["game_type"] in ("poker", "omi"):
-        add_fn = add_poker_player if room["game_type"] == "poker" else add_omi_player
+    if room["game_type"] in MULTI_SEAT_GAMES:
+        add_fn_map = {
+            "poker": add_poker_player,
+            "omi": add_omi_player,
+            "uno": add_uno_player,
+        }
+        add_fn = add_fn_map[room["game_type"]]
         if player_id:
             for seat_key, seat in players.items():
                 if seat and not seat.get("is_bot") and seat.get("id") == player_id:
@@ -279,7 +315,7 @@ async def join_room(
         new_pid = player_id.strip() if player_id else uuid4().hex
         room["game_state"] = add_fn(room["game_state"], new_pid, clean_name)
         room["players"] = sync_table_players_map(room["game_state"])
-        if room["game_type"] == "omi" and room["game_state"].get("phase") != "waiting":
+        if room["game_type"] in ("omi", "uno") and room["game_state"].get("phase") != "waiting":
             room["status"] = "playing"
         await save_room(room)
         seat_key = next(
@@ -344,6 +380,16 @@ async def restart_room_game(game_type: str, room_code: str) -> dict[str, Any] | 
         await save_room(room)
         return room
 
+    if game_type == "uno":
+        room["game_state"] = reset_uno_match(room["game_state"])
+        room["players"] = sync_table_players_map(room["game_state"])
+        room["match_recorded"] = False
+        room["status"] = (
+            "playing" if room["game_state"]["phase"] == "playing" else "waiting"
+        )
+        await save_room(room)
+        return room
+
     if game_type not in GAME_STATE_FACTORIES:
         raise ValueError(f"Unsupported game type: {game_type}")
 
@@ -375,7 +421,7 @@ async def set_player_connected(
                 seat["connected"] = connected
                 changed = True
                 break
-        if game_type in ("poker", "omi"):
+        if game_type in MULTI_SEAT_GAMES:
             for p in room["game_state"].get("players", []):
                 if not p.get("is_bot") and p.get("id") == player_id:
                     p["connected"] = connected
@@ -409,7 +455,7 @@ async def update_player_name(
                 changed = True
             break
 
-    if game_type in ("poker", "omi"):
+    if game_type in MULTI_SEAT_GAMES:
         for p in room["game_state"].get("players", []):
             if not p.get("is_bot") and p.get("id") == player_id:
                 if p.get("name") != cleaned:
@@ -504,7 +550,7 @@ class RoomConnectionManager:
         """Broadcast room state, personalizing per recipient when state privacy applies."""
         game_type = room["game_type"]
         code = room["room_code"].upper()
-        if game_type not in ("poker", "omi"):
+        if game_type not in MULTI_SEAT_GAMES:
             await self.broadcast(
                 game_type,
                 code,

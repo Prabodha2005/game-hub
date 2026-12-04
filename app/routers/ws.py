@@ -41,6 +41,20 @@ from app.games.poker.engine import (
 )
 from app.games.tictactoe.bot import choose_best_move as choose_tictactoe_move
 from app.games.tictactoe.engine import apply_move as apply_tictactoe_move
+from app.games.uno.bot import (
+    choose_uno_move,
+    should_bot_call_uno,
+    should_bot_catch_uno,
+)
+from app.games.uno.engine import (
+    call_uno as call_uno_safe,
+    catch_uno as catch_uno_penalty,
+    draw_card as draw_uno_card,
+    fill_vacant_seats_with_bots as fill_uno_bots,
+    pass_turn as pass_uno_turn,
+    play_card as play_uno_card,
+    start_game as start_uno_game,
+)
 from app.routers.leaderboard import record_completed_room_match
 
 logger = logging.getLogger(__name__)
@@ -64,6 +78,106 @@ async def _record_match_if_finished(room: dict[str, Any]) -> None:
     if room.get("status") == "finished" and not room.get("match_recorded"):
         if await record_completed_room_match(room):
             room["match_recorded"] = True
+
+
+async def _run_uno_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
+    """Execute UNO bot catch checks and turns with natural ~0.95s delays."""
+    for _ in range(40):
+        async with lock:
+            room = await get_room("uno", room_code)
+            if not room:
+                return
+            gs = room["game_state"]
+            if gs.get("phase") != "playing":
+                return
+
+            difficulty: Difficulty = room.get("difficulty") or "medium"
+            vuln_seat = gs.get("uno_vulnerable_seat")
+            catcher_bot = None
+            if vuln_seat is not None:
+                catcher_bot = next(
+                    (
+                        p
+                        for p in gs["players"]
+                        if p.get("is_bot") and p["seat"] != vuln_seat
+                    ),
+                    None,
+                )
+
+            turn_seat = gs.get("turn_seat")
+            turn_player = next(
+                (p for p in gs["players"] if p["seat"] == turn_seat), None
+            )
+            bot_turn_needed = bool(turn_player and turn_player.get("is_bot"))
+
+            if not catcher_bot and not bot_turn_needed:
+                return
+
+            expected_move_count = gs.get("move_count", 0)
+            expected_turn_seat = turn_seat
+
+        await asyncio.sleep(0.95)
+
+        async with lock:
+            latest = await get_room("uno", room_code)
+            if not latest:
+                return
+            lgs = latest["game_state"]
+            if lgs.get("phase") != "playing":
+                return
+
+            # Opportunistically penalize an unguarded 1-card opponent
+            cur_vuln = lgs.get("uno_vulnerable_seat")
+            if cur_vuln is not None:
+                bot_catcher = next(
+                    (
+                        p
+                        for p in lgs["players"]
+                        if p.get("is_bot") and p["seat"] != cur_vuln
+                    ),
+                    None,
+                )
+                if bot_catcher and should_bot_catch_uno(difficulty):
+                    try:
+                        lgs = catch_uno_penalty(lgs, bot_catcher["id"])
+                        latest["game_state"] = lgs
+                        await save_room(latest)
+                        await room_manager.broadcast_room_state(latest)
+                        continue
+                    except ValueError:
+                        pass
+
+            if (
+                lgs.get("move_count", 0) != expected_move_count
+                or lgs.get("turn_seat") != expected_turn_seat
+            ):
+                return
+
+            bot_player = next(
+                (p for p in lgs["players"] if p["seat"] == expected_turn_seat), None
+            )
+            if not bot_player or not bot_player.get("is_bot"):
+                return
+
+            action, data = choose_uno_move(lgs, bot_player, difficulty)
+            if action == "play":
+                if len(bot_player.get("hand", [])) == 2 and should_bot_call_uno(difficulty):
+                    lgs = call_uno_safe(lgs, bot_player["id"])
+                next_state = play_uno_card(
+                    lgs,
+                    bot_player["id"],
+                    card=data["card"],
+                    chosen_color=data.get("chosen_color"),
+                )
+            else:
+                next_state = draw_uno_card(lgs, bot_player["id"])
+
+            latest["game_state"] = next_state
+            if next_state["phase"] == "finished":
+                latest["status"] = "finished"
+                await _record_match_if_finished(latest)
+            await save_room(latest)
+            await room_manager.broadcast_room_state(latest)
 
 
 async def _run_poker_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
@@ -284,6 +398,14 @@ async def game_room_ws(
             )
             if gs.get("resolving_trick") or (turn_player and turn_player.get("is_bot")):
                 asyncio.create_task(_run_omi_bot_turns(code, lock))
+    elif game_type == "uno" and updated_room:
+        gs = updated_room["game_state"]
+        if gs.get("phase") == "playing":
+            turn_player = next(
+                (p for p in gs["players"] if p["seat"] == gs.get("turn_seat")), None
+            )
+            if turn_player and turn_player.get("is_bot"):
+                asyncio.create_task(_run_uno_bot_turns(code, lock))
 
     try:
         while True:
@@ -307,6 +429,7 @@ async def game_room_ws(
             if msg_type == "restart":
                 run_poker_bots = False
                 run_omi_bots = False
+                run_uno_bots = False
                 async with lock:
                     current_room = await get_room(game_type, code)
                     if current_room is None:
@@ -329,11 +452,75 @@ async def game_room_ws(
                             run_poker_bots = True
                         elif game_type == "omi":
                             run_omi_bots = True
+                        elif game_type == "uno":
+                            run_uno_bots = True
 
                 if run_poker_bots:
                     await _run_poker_bot_turns(code, lock)
                 elif run_omi_bots:
                     await _run_omi_bot_turns(code, lock)
+                elif run_uno_bots:
+                    await _run_uno_bot_turns(code, lock)
+                continue
+
+            if game_type == "uno" and msg_type in ("fill_bots", "start_game", "play_card", "draw_card", "pass_turn", "call_uno", "catch_uno"):
+                run_uno_bots = False
+                async with lock:
+                    current_room = await get_room("uno", code)
+                    if current_room is None:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": "Room not found."}
+                        )
+                        continue
+                    if not player_id or find_player_color(current_room, player_id) is None:
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "You are not seated at this UNO table."},
+                        )
+                        continue
+
+                    try:
+                        ugs = current_room["game_state"]
+                        if msg_type == "fill_bots":
+                            diff = current_room.get("difficulty") or "medium"
+                            next_ugs = fill_uno_bots(ugs, difficulty=diff)
+                            current_room["players"] = sync_table_players_map(next_ugs)
+                        elif msg_type == "start_game":
+                            next_ugs = start_uno_game(ugs)
+                        elif msg_type == "play_card":
+                            next_ugs = play_uno_card(
+                                ugs,
+                                player_id=player_id,
+                                card=str(payload.get("card") or ""),
+                                chosen_color=payload.get("chosen_color"),
+                            )
+                        elif msg_type == "draw_card":
+                            next_ugs = draw_uno_card(ugs, player_id=player_id)
+                        elif msg_type == "pass_turn":
+                            next_ugs = pass_uno_turn(ugs, player_id=player_id)
+                        elif msg_type == "call_uno":
+                            next_ugs = call_uno_safe(ugs, player_id=player_id)
+                        else:
+                            next_ugs = catch_uno_penalty(ugs, catcher_id=player_id)
+                    except ValueError as exc:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": str(exc)}
+                        )
+                        continue
+
+                    current_room["game_state"] = next_ugs
+                    if next_ugs["phase"] == "finished":
+                        current_room["status"] = "finished"
+                        await _record_match_if_finished(current_room)
+                    elif next_ugs["phase"] == "playing":
+                        current_room["status"] = "playing"
+
+                    await save_room(current_room)
+                    await room_manager.broadcast_room_state(current_room)
+                    run_uno_bots = next_ugs["phase"] == "playing"
+
+                if run_uno_bots:
+                    await _run_uno_bot_turns(code, lock)
                 continue
 
             if game_type == "omi" and msg_type == "fill_bots":

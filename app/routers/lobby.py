@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/lobby", tags=["Lobby"])
 class GameCatalogItem(BaseModel):
     """Metadata describing a supported game in the Game Hub."""
 
-    id: Literal["checkers", "chess", "poker", "omi", "tictactoe"]
+    id: Literal["checkers", "chess", "poker", "omi", "tictactoe", "uno"]
     name: str
     subtitle: str
     description: str
@@ -131,6 +131,20 @@ GAME_CATALOG: list[GameCatalogItem] = [
         modes=["multiplayer", "bot"],
         status="available",
         accent="emerald",
+    ),
+    GameCatalogItem(
+        id="uno",
+        name="UNO",
+        subtitle="108-Card Color & Action Shedding",
+        description=(
+            "Classic 2-4 player UNO with Skip, Reverse, +2, Wild +4, "
+            "live Call UNO penalties, opponent card masking, and AI bots."
+        ),
+        min_players=2,
+        max_players=4,
+        modes=["multiplayer", "bot"],
+        status="available",
+        accent="amber",
     ),
 ]
 

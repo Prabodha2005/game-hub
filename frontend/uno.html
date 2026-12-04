@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UNO (2-4 Player) — Modern Tabletop Club</title>
+  <script>
+    (function () {
+      const saved = localStorage.getItem('gamehub_theme');
+      const isDark = saved ? saved === 'dark' : true;
+      document.documentElement.classList.toggle('dark', isDark);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="/static/js/sound.js"></script>
+  <script src="/static/js/identity.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    @keyframes unoCardDrop {
+      0% {
+        opacity: 0;
+        transform: translateY(-16px) scale(0.88) rotate(-4deg);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1) rotate(0deg);
+      }
+    }
+    @keyframes unoOrbitCw {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes unoOrbitCcw {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+    .uno-card-enter {
+      animation: unoCardDrop 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      will-change: transform, opacity;
+    }
+    .uno-ring-cw {
+      animation: unoOrbitCw 18s linear infinite;
+    }
+    .uno-ring-ccw {
+      animation: unoOrbitCcw 18s linear infinite;
+    }
+    .uno-hand-card {
+      transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 350ms cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .uno-hand-playable:hover {
+      transform: translateY(-6px);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#F5F4F0] text-[#18181B] dark:bg-[#0F1115] dark:text-[#F3F4F6] font-sans antialiased transition-colors duration-200 selection:bg-[#C88E32]/25">
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-20 border-b border-[#E2DFD5] bg-[#F5F4F0]/95 dark:border-[#262B36] dark:bg-[#0F1115]/95 backdrop-blur-sm transition-colors duration-200">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
+      <div class="flex items-center gap-3">
+        <a
+          href="/"
+          class="flex h-9 w-9 items-center justify-center rounded-full border border-[#7A6338] bg-[#FFFFFF] font-display text-xs font-bold tracking-wider text-[#18181B] dark:bg-[#161920] dark:text-[#F3F4F6] transition-colors duration-200"
+          title="Return to Game Hub Lobby"
+        >
+          GH
+        </a>
+        <a
+          href="/"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i data-lucide="arrow-left" class="h-3.5 w-3.5"></i>
+          <span>Lobby</span>
+        </a>
+        <div class="h-4 w-px bg-[#E2DFD5] dark:bg-[#262B36]"></div>
+        <div>
+          <h1 class="font-display text-base font-semibold tracking-tight text-[#18181B] dark:text-[#F3F4F6]">
+            UNO (2-4 Player)
+          </h1>
+          <p class="text-[11px] text-[#71717A] dark:text-[#9CA3AF]">108-Card Color &amp; Action Shedding</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Player Handle -->
+        <div class="flex items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200 focus-within:border-[#7A6338]">
+          <i data-lucide="user" class="h-3.5 w-3.5 text-[#71717A] dark:text-[#9CA3AF]"></i>
+          <label for="player-name" class="sr-only">Player Name</label>
+          <input
+            id="player-name"
+            type="text"
+            maxlength="20"
+            placeholder="Guest_01"
+            class="w-28 bg-transparent text-xs font-medium text-[#18181B] placeholder-[#A1A1AA] focus:outline-none dark:text-[#F3F4F6] dark:placeholder-[#6B7280]"
+          />
+          <button
+            id="player-edit-icon"
+            type="button"
+            title="Edit Guest name"
+            class="text-[#71717A] hover:text-[#18181B] dark:text-[#6B7280] dark:hover:text-[#F3F4F6]"
+          >
+            <i data-lucide="pencil" class="h-3 w-3"></i>
+          </button>
+          <span id="player-verified-icon" title="Verified Account" class="hidden text-[#3D6B4F] dark:text-[#C88E32]">
+            <i data-lucide="badge-check" class="h-3.5 w-3.5"></i>
+          </span>
+        </div>
+
+        <!-- WebSocket Status -->
+        <div
+          id="ws-badge"
+          class="hidden items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF]"
+        >
+          <span id="ws-dot" class="h-2 w-2 rounded-full bg-[#71717A]"></span>
+          <span id="ws-label" class="font-mono text-[11px]">Offline</span>
+        </div>
+
+        <!-- Sound Toggle -->
+        <button
+          id="mute-toggle-btn"
+          type="button"
+          title="Toggle sound effects"
+          aria-label="Toggle sound effects"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i id="mute-icon-on" data-lucide="volume-2" class="h-4 w-4 text-[#C88E32]"></i>
+          <i id="mute-icon-off" data-lucide="volume-x" class="hidden h-4 w-4 text-[#71717A] dark:text-[#6B7280]"></i>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          title="Toggle Light / Dark theme"
+          aria-label="Toggle Light / Dark theme"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i id="theme-icon-sun" data-lucide="sun" class="hidden h-4 w-4 text-[#C88E32]"></i>
+          <i id="theme-icon-moon" data-lucide="moon" class="hidden h-4 w-4 text-[#3A4659]"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-6 py-8">
+    <!-- SETUP VIEW -->
+    <section id="setup-view" class="mx-auto max-w-3xl">
+      <div class="mb-7 text-center">
+        <span class="inline-flex items-center gap-2 rounded-md border border-[#E2DFD5] bg-[#FFFFFF] px-2.5 py-1 font-mono text-[11px] font-medium text-[#7A6338] dark:border-[#7A6338]/60 dark:bg-[#161920] dark:text-[#C88E32]">
+          SELECT UNO TABLE
+        </span>
+        <h2 class="mt-3 font-display text-3xl font-bold tracking-tight text-[#18181B] dark:text-[#F3F4F6]">
+          UNO Tabletop
+        </h2>
+        <p class="mt-2 text-sm text-[#52525B] dark:text-[#9CA3AF]">
+          Full 108-card deck with Skip, Reverse, +2, Wild +4, live UNO calls, and opponent card masking.
+        </p>
+      </div>
+
+      <div class="grid gap-5 md:grid-cols-2">
+        <!-- Play vs AI Bots -->
+        <div class="flex flex-col justify-between rounded-xl border border-[#7A6338] bg-[#FFFFFF] p-6 dark:bg-[#161920] transition-colors duration-200">
+          <div>
+            <div class="flex items-center justify-between">
+              <div class="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] text-[#C88E32] dark:border-[#262B36] dark:bg-[#0F1115]">
+                <i data-lucide="cpu" class="h-5 w-5"></i>
+              </div>
+              <span class="font-mono text-[11px] font-medium text-[#7A6338] dark:text-[#C88E32]">2-4 SEAT BOTS</span>
+            </div>
+            <h3 class="mt-4 font-display text-lg font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+              Play vs. AI Bots
+            </h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+              Choose table size (1–3 AI opponents) and bot alertness for calling &amp; catching UNO.
+            </p>
+
+            <div class="mt-4">
+              <span class="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#71717A] dark:text-[#9CA3AF]">
+                Opponents
+              </span>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-bots="1" class="seat-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 font-mono text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                  1 Bot (2P)
+                </button>
+                <button type="button" data-bots="2" class="seat-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 font-mono text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                  2 Bots (3P)
+                </button>
+                <button type="button" data-bots="3" class="seat-btn rounded-lg border border-[#7A6338] bg-[#C88E32]/10 py-2 font-mono text-xs font-semibold text-[#7A6338] dark:text-[#C88E32] transition">
+                  3 Bots (4P)
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-4">
+              <span class="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#71717A] dark:text-[#9CA3AF]">
+                Bot Skill
+              </span>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-difficulty="easy" class="diff-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                  Easy
+                </button>
+                <button type="button" data-difficulty="medium" class="diff-btn rounded-lg border border-[#7A6338] bg-[#C88E32]/10 py-2 text-xs font-semibold text-[#7A6338] dark:text-[#C88E32] transition">
+                  Medium
+                </button>
+                <button type="button" data-difficulty="hard" class="diff-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                  Hard
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button
+            id="start-bot-btn"
+            type="button"
+            class="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-[#A84438] px-4 py-2.5 text-sm font-semibold text-[#F5F4F0] transition hover:bg-[#91392E]"
+          >
+            <i data-lucide="play" class="h-4 w-4"></i>
+            <span>Start Bot Table</span>
+          </button>
+        </div>
+
+        <!-- Play with Friends -->
+        <div class="flex flex-col justify-between rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-6 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+          <div>
+            <div class="flex items-center justify-between">
+              <div class="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] text-[#3D6B4F] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#6FA883]">
+                <i data-lucide="users" class="h-5 w-5"></i>
+              </div>
+              <span class="font-mono text-[11px] font-medium text-[#52525B] dark:text-[#9CA3AF]">2-4 PLAYERS LIVE</span>
+            </div>
+            <h3 class="mt-4 font-display text-lg font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+              Play with Friends
+            </h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+              Open a 2-to-4 player private table. Start once 2+ friends join or fill vacant seats with AI bots.
+            </p>
+
+            <button
+              id="create-room-btn"
+              type="button"
+              class="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-[#C88E32] px-4 py-2.5 text-sm font-semibold text-[#0F1115] transition hover:bg-[#B47E28]"
+            >
+              <i data-lucide="plus-circle" class="h-4 w-4"></i>
+              <span>Create UNO Table</span>
+            </button>
+          </div>
+
+          <form id="join-room-form" class="mt-5 border-t border-[#E2DFD5] pt-4 dark:border-[#262B36]">
+            <label for="join-code-input" class="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#71717A] dark:text-[#9CA3AF]">
+              Or Join with Table Code
+            </label>
+            <div class="flex gap-2">
+              <input
+                id="join-code-input"
+                type="text"
+                maxlength="6"
+                placeholder="A7K9P2"
+                class="w-full rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-center font-mono text-sm font-semibold uppercase tracking-[0.22em] text-[#18181B] placeholder-[#A1A1AA] focus:border-[#7A6338] focus:outline-none dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#F3F4F6] dark:placeholder-[#4B5563]"
+              />
+              <button
+                type="submit"
+                class="rounded-lg bg-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#18181B] transition hover:bg-[#D5D8DF] dark:bg-[#2B3240] dark:text-[#F3F4F6] dark:hover:bg-[#353D4E]"
+              >
+                Join
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME VIEW -->
+    <section id="game-view" class="hidden">
+      <div class="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <!-- LEFT/CENTER: 4-SEAT FELT TABLE -->
+        <div class="space-y-4 lg:col-span-8">
+          <!-- Opponent Strip (adapts cleanly for 2, 3, or 4 players) -->
+          <div id="opponents-row" class="grid gap-3 sm:grid-cols-3">
+            <!-- Dynamically populated opponent cards -->
+          </div>
+
+          <!-- Central Matte Felt Table -->
+          <div class="relative flex min-h-[290px] flex-col items-center justify-between overflow-hidden rounded-2xl border border-[#7A6338]/70 bg-[#193026] p-5 shadow-xl">
+            <!-- Animated Directional Ring in Subtle Watermark -->
+            <div class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-20">
+              <svg id="direction-ring-svg" class="h-60 w-60 uno-ring-cw" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+                <circle cx="100" cy="100" r="88" stroke="#C88E32" stroke-width="1.4" stroke-dasharray="10 8"/>
+              </svg>
+            </div>
+
+            <!-- Table Header: Direction & Active Color -->
+            <div class="relative z-10 flex w-full flex-wrap items-center justify-between gap-2">
+              <div class="inline-flex items-center gap-2 rounded-lg border border-[#7A6338]/50 bg-[#0F1115]/75 px-3 py-1 font-mono text-[11px] text-[#F3F4F6]">
+                <i id="dir-icon-cw" data-lucide="rotate-cw" class="h-3.5 w-3.5 text-[#C88E32]"></i>
+                <i id="dir-icon-ccw" data-lucide="rotate-ccw" class="hidden h-3.5 w-3.5 text-[#C88E32]"></i>
+                <span id="direction-label">Clockwise</span>
+              </div>
+
+              <div class="inline-flex items-center gap-2 rounded-lg border border-[#7A6338]/50 bg-[#0F1115]/75 px-3 py-1 font-mono text-[11px] text-[#F3F4F6]">
+                <span class="text-[#9CA3AF]">Color:</span>
+                <span id="active-color-dot" class="h-3 w-3 rounded-full border border-[#F3F4F6]/30 bg-[#A84438]"></span>
+                <span id="active-color-label" class="font-semibold uppercase">RED</span>
+              </div>
+            </div>
+
+            <!-- Draw Deck + Top Discard Pile -->
+            <div class="relative z-10 my-4 flex items-center justify-center gap-7">
+              <!-- Draw Pile -->
+              <button
+                id="draw-pile-btn"
+                type="button"
+                class="group relative flex flex-col items-center focus:outline-none disabled:cursor-default"
+                title="Draw 1 card"
+              >
+                <div id="draw-pile-graphic" class="transition-transform duration-300 group-hover:enabled:-translate-y-1">
+                  <!-- Card back SVG -->
+                </div>
+                <span id="deck-count-label" class="mt-1.5 rounded bg-[#0F1115]/80 px-2 py-0.5 font-mono text-[10px] text-[#D1D5DB]">
+                  Deck: 108
+                </span>
+              </button>
+
+              <!-- Discard Pile -->
+              <div class="flex flex-col items-center">
+                <div id="discard-slot" class="flex min-h-[112px] min-w-[78px] items-center justify-center">
+                  <!-- Top card SVG -->
+                </div>
+                <span class="mt-1.5 font-mono text-[10px] text-[#9EB5A8]">Discard</span>
+              </div>
+            </div>
+
+            <!-- Center Status + Contextual UNO / Catch / Pass CTAs -->
+            <div class="relative z-10 flex w-full flex-col items-center gap-2.5 text-center">
+              <p id="center-status-text" class="text-xs font-medium text-[#E5E7EB]"></p>
+              <div id="center-cta-wrap" class="flex flex-wrap items-center justify-center gap-2.5"></div>
+            </div>
+
+            <!-- Wild Color Picker Modal Overlay -->
+            <div
+              id="wild-color-modal"
+              class="hidden absolute inset-2 z-30 flex-col items-center justify-center rounded-2xl bg-[#0F1115]/92 p-5 text-center backdrop-blur-[2px]"
+            >
+              <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#C88E32]">
+                Wild Color Choice
+              </span>
+              <h3 class="mt-1 font-display text-lg font-bold text-[#F3F4F6]">Select Active Color</h3>
+              <div class="mt-4 grid grid-cols-2 gap-3">
+                <button type="button" data-color="red" class="wild-color-btn flex items-center justify-center gap-2 rounded-lg border border-[#D97A6E]/50 bg-[#A84438] px-5 py-2.5 text-xs font-semibold text-[#F5F4F0] transition hover:bg-[#91392E]">
+                  <span class="h-2.5 w-2.5 rounded-full bg-[#F5F4F0]"></span><span>Red</span>
+                </button>
+                <button type="button" data-color="yellow" class="wild-color-btn flex items-center justify-center gap-2 rounded-lg border border-[#E5A93C]/60 bg-[#C88E32] px-5 py-2.5 text-xs font-semibold text-[#0F1115] transition hover:bg-[#B47E28]">
+                  <span class="h-2.5 w-2.5 rounded-full bg-[#0F1115]"></span><span>Yellow</span>
+                </button>
+                <button type="button" data-color="green" class="wild-color-btn flex items-center justify-center gap-2 rounded-lg border border-[#6FA883]/50 bg-[#3D6B4F] px-5 py-2.5 text-xs font-semibold text-[#F5F4F0] transition hover:bg-[#335A42]">
+                  <span class="h-2.5 w-2.5 rounded-full bg-[#F5F4F0]"></span><span>Green</span>
+                </button>
+                <button type="button" data-color="blue" class="wild-color-btn flex items-center justify-center gap-2 rounded-lg border border-[#7CA0C4]/50 bg-[#3A5A7A] px-5 py-2.5 text-xs font-semibold text-[#F5F4F0] transition hover:bg-[#2F4A65]">
+                  <span class="h-2.5 w-2.5 rounded-full bg-[#F5F4F0]"></span><span>Blue</span>
+                </button>
+              </div>
+              <button id="cancel-wild-btn" type="button" class="mt-4 text-xs text-[#9CA3AF] hover:text-[#F3F4F6]">
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <!-- Local Player Hand Panel -->
+          <div id="my-hand-panel" class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-4 dark:border-[#262B36] dark:bg-[#161920] transition-all duration-300">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span id="my-name-label" class="font-display text-sm font-semibold text-[#18181B] dark:text-[#F3F4F6]">You</span>
+                <span class="rounded border border-[#7A6338]/60 bg-[#C88E32]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#7A6338] dark:text-[#C88E32]">
+                  YOU
+                </span>
+                <span id="my-uno-badge" class="hidden rounded bg-[#A84438] px-2 py-0.5 font-mono text-[10px] font-bold text-[#F5F4F0]">
+                  UNO!
+                </span>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <span id="my-turn-hint" class="font-mono text-[11px] text-[#71717A] dark:text-[#9CA3AF]">
+                  Waiting
+                </span>
+                <button
+                  id="uno-shout-btn"
+                  type="button"
+                  disabled
+                  class="inline-flex items-center gap-1.5 rounded-lg border border-[#7A6338] bg-[#C88E32] px-3 py-1.5 font-display text-xs font-bold tracking-wide text-[#0F1115] transition hover:bg-[#B47E28] disabled:cursor-not-allowed disabled:border-[#E2DFD5] disabled:bg-[#F5F4F0] disabled:text-[#A1A1AA] dark:disabled:border-[#262B36] dark:disabled:bg-[#0F1115] dark:disabled:text-[#4B5563]"
+                >
+                  <i data-lucide="megaphone" class="h-3.5 w-3.5"></i>
+                  <span>UNO!</span>
+                </button>
+              </div>
+            </div>
+            <div id="my-cards-row" class="flex flex-wrap items-center justify-center gap-2">
+              <!-- Playable UNO SVG cards rendered dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT SIDE PANEL: ROOM CODE, LOG, CONTROLS -->
+        <aside class="space-y-4 lg:col-span-4">
+          <!-- Room Code Card -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[10px] uppercase tracking-wider text-[#71717A] dark:text-[#6B7280]">Table Code</span>
+              <span id="mode-pill" class="rounded border border-[#E2DFD5] bg-[#F5F4F0] px-2 py-0.5 font-mono text-[10px] text-[#52525B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                UNO
+              </span>
+            </div>
+            <div class="mt-2 flex items-center justify-between">
+              <p id="room-code-display" class="font-mono text-2xl font-bold tracking-[0.24em] text-[#18181B] dark:text-[#F3F4F6]">
+                ------
+              </p>
+              <button
+                id="copy-code-btn"
+                type="button"
+                class="inline-flex items-center gap-1 rounded border border-[#E2DFD5] bg-[#F5F4F0] px-2.5 py-1 text-[11px] font-medium text-[#52525B] transition hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6]"
+              >
+                <i data-lucide="copy" class="h-3 w-3"></i>
+                <span>Copy</span>
+              </button>
+            </div>
+            <div id="invite-link-row" class="mt-3">
+              <button
+                id="copy-link-btn"
+                type="button"
+                class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-xs font-medium text-[#52525B] transition hover:border-[#7A6338] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF] dark:hover:border-[#7A6338] dark:hover:text-[#F3F4F6]"
+              >
+                <i data-lucide="link" class="h-3.5 w-3.5"></i>
+                <span>Copy Invite Link</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Table Log -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <h3 class="mb-2.5 font-display text-xs font-semibold uppercase tracking-wider text-[#52525B] dark:text-[#9CA3AF]">
+              Table Log
+            </h3>
+            <div id="action-log-list" class="max-h-56 space-y-1 overflow-y-auto pr-1 font-mono text-[11px] text-[#52525B] dark:text-[#9CA3AF]"></div>
+          </div>
+
+          <!-- Rules Quick Reference -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <h3 class="mb-2 font-display text-xs font-semibold uppercase tracking-wider text-[#52525B] dark:text-[#9CA3AF]">
+              House Rules
+            </h3>
+            <ul class="space-y-1.5 text-xs text-[#52525B] dark:text-[#9CA3AF]">
+              <li>&bull; Match top discard color, symbol/number, or play a Wild.</li>
+              <li>&bull; Hit <strong class="text-[#7A6338] dark:text-[#C88E32]">UNO!</strong> at 1–2 cards or opponents can catch you for +2.</li>
+              <li>&bull; In 2-player games, Reverse acts immediately as Skip.</li>
+            </ul>
+          </div>
+
+          <!-- Controls -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="grid grid-cols-2 gap-2.5">
+              <button
+                id="restart-btn"
+                type="button"
+                class="flex items-center justify-center gap-1.5 rounded-lg bg-[#3D6B4F] px-3 py-2.5 text-xs font-semibold text-[#F5F4F0] transition hover:bg-[#335A42]"
+              >
+                <i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>
+                <span>New Deal</span>
+              </button>
+              <button
+                id="leave-room-btn"
+                type="button"
+                class="flex items-center justify-center gap-1.5 rounded-lg bg-[#E5E7EB] px-3 py-2.5 text-xs font-semibold text-[#18181B] transition hover:bg-[#D5D8DF] dark:bg-[#2B3240] dark:text-[#F3F4F6] dark:hover:bg-[#353D4E]"
+              >
+                <i data-lucide="sliders-horizontal" class="h-3.5 w-3.5"></i>
+                <span>New Table</span>
+              </button>
+            </div>
+            <a
+              href="/"
+              class="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-xs font-medium text-[#52525B] transition hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+            >
+              <i data-lucide="arrow-left" class="h-3.5 w-3.5"></i>
+              <span>Back to Game Hub Lobby</span>
+            </a>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Banner -->
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-6 right-6 z-50 translate-y-4 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-4 py-2.5 text-xs font-medium text-[#18181B] opacity-0 shadow-lg transition-all duration-200 dark:border-[#262B36] dark:bg-[#161920] dark:text-[#F3F4F6]"
+    role="status"
+    aria-live="polite"
+  ></div>
+
+  <script>
+    const state = {
+      playerId: null,
+      roomCode: null,
+      room: null,
+      ws: null,
+      pingInterval: null,
+      reconnectTimer: null,
+      selectedBotCount: 3,
+      selectedDifficulty: 'medium',
+      intentionalClose: false,
+      pendingWildCard: null,
+      prevPhase: null,
+      prevMoveCount: 0,
+      prevTopCard: null,
+    };
+
+    const UNO_PALETTE = {
+      red: { bg: '#A84438', inner: '#8C3328', stroke: '#D97A6E', label: 'RED', dot: 'bg-[#A84438]' },
+      yellow: { bg: '#C88E32', inner: '#A67220', stroke: '#E5B869', label: 'YELLOW', dot: 'bg-[#C88E32]' },
+      green: { bg: '#3D6B4F', inner: '#2E533C', stroke: '#6FA883', label: 'GREEN', dot: 'bg-[#3D6B4F]' },
+      blue: { bg: '#3A5A7A', inner: '#2B445E', stroke: '#7CA0C4', label: 'BLUE', dot: 'bg-[#3A5A7A]' },
+      wild: { bg: '#1D222B', inner: '#13161C', stroke: '#7A6338', label: 'WILD', dot: 'bg-[#1D222B]' },
+    };
+
+    function syncThemeIcons() {
+      const isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-icon-sun').classList.toggle('hidden', !isDark);
+      document.getElementById('theme-icon-moon').classList.toggle('hidden', isDark);
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('gamehub_theme', isDark ? 'dark' : 'light');
+      syncThemeIcons();
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-4');
+      }, 3200);
+    }
+
+    function getOrCreatePlayerId() {
+      let pid = sessionStorage.getItem('gamehub_player_id');
+      if (!pid) {
+        pid = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
+        sessionStorage.setItem('gamehub_player_id', pid);
+      }
+      return pid;
+    }
+
+    function getPlayerName() {
+      return PlayerIdentity.getPlayerName();
+    }
+
+    function initPlayerInput() {
+      PlayerIdentity.init({
+        onNameChange: (cleaned) => {
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            sendWs({ type: 'update_name', name: cleaned });
+          }
+          showToast(`Player handle saved as "${cleaned}"`);
+        },
+      });
+    }
+
+    function setWsStatus(status, text) {
+      const badge = document.getElementById('ws-badge');
+      const dot = document.getElementById('ws-dot');
+      const label = document.getElementById('ws-label');
+      badge.classList.remove('hidden');
+      badge.classList.add('flex');
+      dot.className =
+        status === 'connected'
+          ? 'h-2 w-2 rounded-full bg-[#3D6B4F] dark:bg-[#589970]'
+          : status === 'connecting'
+          ? 'h-2 w-2 rounded-full bg-[#C88E32] animate-pulse'
+          : 'h-2 w-2 rounded-full bg-[#A84438]';
+      label.textContent = text;
+    }
+
+    function showSetupView() {
+      document.getElementById('setup-view').classList.remove('hidden');
+      document.getElementById('game-view').classList.add('hidden');
+      document.getElementById('ws-badge').classList.add('hidden');
+    }
+
+    function showGameView() {
+      document.getElementById('setup-view').classList.add('hidden');
+      document.getElementById('game-view').classList.remove('hidden');
+    }
+
+    function renderUnoCardBackSvg(size = 'lg') {
+      const dims = size === 'mini' ? 'h-9 w-6' : size === 'sm' ? 'h-16 w-11' : 'h-28 w-[78px]';
+      return `
+        <svg class="${dims} rounded-xl shrink-0 shadow-lg" viewBox="0 0 72 104" aria-label="UNO Draw Card">
+          <rect x="1.5" y="1.5" width="69" height="101" rx="8" fill="#161920" stroke="#7A6338" stroke-width="2"/>
+          <rect x="6" y="6" width="60" height="92" rx="5" fill="#0F1115" stroke="#262B36" stroke-width="1"/>
+          <ellipse cx="36" cy="52" rx="22" ry="30" transform="rotate(-18 36 52)" fill="#A84438" stroke="#C88E32" stroke-width="1.8"/>
+          <text x="36" y="57" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-size="14" font-weight="700" letter-spacing="1" fill="#F5F4F0" transform="rotate(-12 36 52)">UNO</text>
+        </svg>
+      `;
+    }
+
+    function renderUnoCardSvg(cardCode, { size = 'md', playable = false, dimmed = false, extraClass = '' } = {}) {
+      if (!cardCode || cardCode === '??') return renderUnoCardBackSvg(size);
+      const [color, value] = cardCode.split(':');
+      const pal = UNO_PALETTE[color] || UNO_PALETTE.wild;
+      const dims =
+        size === 'lg'
+          ? 'h-28 w-[78px]'
+          : size === 'sm'
+          ? 'h-16 w-11'
+          : 'h-24 w-[68px]';
+
+      const dimClass = dimmed ? 'opacity-45 cursor-not-allowed' : '';
+      const stateClass = playable
+        ? 'cursor-pointer ring-2 ring-[#E5A93C] uno-hand-card uno-hand-playable shadow-lg'
+        : 'shadow-md';
+
+      let cornerLabel = value.toUpperCase();
+      if (value === 'draw2') cornerLabel = '+2';
+      else if (value === 'draw4') cornerLabel = '+4';
+      else if (value === 'skip') cornerLabel = 'SKP';
+      else if (value === 'reverse') cornerLabel = 'REV';
+      else if (value === 'wild') cornerLabel = 'W';
+
+      let centerGraphic = '';
+      if (value === 'skip') {
+        centerGraphic = `
+          <circle cx="36" cy="52" r="14" fill="none" stroke="#F5F4F0" stroke-width="3.4"/>
+          <line x1="26" y1="42" x2="46" y2="62" stroke="#F5F4F0" stroke-width="3.4" stroke-linecap="round"/>
+        `;
+      } else if (value === 'reverse') {
+        centerGraphic = `
+          <path d="M24 46h20m-5-5l5 5-5 5" fill="none" stroke="#F5F4F0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M48 58H28m5-5l-5 5 5 5" fill="none" stroke="#F5F4F0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      } else if (value === 'wild') {
+        centerGraphic = `
+          <path d="M36 33a19 19 0 00-19 19h19V33z" fill="#A84438"/>
+          <path d="M36 33a19 19 0 0119 19H36V33z" fill="#3A5A7A"/>
+          <path d="M17 52a19 19 0 0019 19V52H17z" fill="#C88E32"/>
+          <path d="M55 52a19 19 0 01-19 19V52h19z" fill="#3D6B4F"/>
+          <circle cx="36" cy="52" r="19" fill="none" stroke="#F5F4F0" stroke-width="1.8"/>
+        `;
+      } else if (value === 'draw4') {
+        centerGraphic = `
+          <rect x="20" y="42" width="12" height="17" rx="2" fill="#A84438" stroke="#F5F4F0" stroke-width="1.2"/>
+          <rect x="27" y="37" width="12" height="17" rx="2" fill="#3A5A7A" stroke="#F5F4F0" stroke-width="1.2"/>
+          <rect x="33" y="47" width="12" height="17" rx="2" fill="#C88E32" stroke="#F5F4F0" stroke-width="1.2"/>
+          <rect x="40" y="41" width="12" height="17" rx="2" fill="#3D6B4F" stroke="#F5F4F0" stroke-width="1.2"/>
+        `;
+      } else if (value === 'draw2') {
+        centerGraphic = `
+          <text x="36" y="60" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-size="24" font-weight="700" fill="#F5F4F0">+2</text>
+        `;
+      } else {
+        centerGraphic = `
+          <text x="36" y="62" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-size="31" font-weight="700" fill="#F5F4F0">${value}</text>
+        `;
+      }
+
+      const cornerTextColor = color === 'yellow' ? '#18181B' : '#F5F4F0';
+      return `
+        <svg class="${dims} ${dimClass} ${stateClass} ${extraClass} rounded-xl shrink-0" viewBox="0 0 72 104" aria-label="${color} ${value}">
+          <rect x="1.5" y="1.5" width="69" height="101" rx="8" fill="${pal.bg}" stroke="#F5F4F0" stroke-width="2"/>
+          <ellipse cx="36" cy="52" rx="22" ry="33" transform="rotate(-18 36 52)" fill="${pal.inner}" stroke="${pal.stroke}" stroke-width="1.3"/>
+          <text x="8" y="18" font-family="JetBrains Mono, monospace" font-size="${cornerLabel.length > 2 ? '8.5' : '11'}" font-weight="700" fill="${cornerTextColor}">${cornerLabel}</text>
+          ${centerGraphic}
+          <text x="64" y="95" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="${cornerLabel.length > 2 ? '8.5' : '11'}" font-weight="700" fill="${cornerTextColor}">${cornerLabel}</text>
+        </svg>
+      `;
+    }
+
+    async function createRoom(mode) {
+      try {
+        const res = await fetch('/api/lobby/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            game_type: 'uno',
+            mode,
+            player_name: getPlayerName(),
+            player_id: state.playerId,
+            difficulty: state.selectedDifficulty,
+            bot_count: state.selectedBotCount,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not create UNO table');
+        enterRoomSession(data);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function joinRoomByCode(code) {
+      const cleanCode = code.trim().toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(cleanCode)) {
+        showToast('Enter a valid 6-character table code.');
+        return;
+      }
+      try {
+        const res = await fetch(`/api/lobby/rooms/${cleanCode}/join`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            player_name: getPlayerName(),
+            player_id: state.playerId,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not join table');
+        enterRoomSession(data);
+      } catch (err) {
+        showToast(err.message);
+        window.history.replaceState({}, '', '/uno');
+        showSetupView();
+      }
+    }
+
+    function triggerAudio(room) {
+      const gs = room?.game_state;
+      if (!gs) return;
+      const curPhase = gs.phase;
+      const curMoves = gs.move_count || 0;
+      const topCard = gs.top_card || '';
+
+      if (state.prevPhase !== null) {
+        if (curPhase === 'finished' && state.prevPhase !== 'finished') {
+          const me = (gs.players || []).find((p) => p.id === state.playerId);
+          if (me && me.seat === gs.winner_seat) SoundFX.playWin();
+          else SoundFX.playLose();
+        } else if (curMoves > state.prevMoveCount) {
+          if (topCard && topCard !== state.prevTopCard) {
+            if (topCard.includes(':draw') || topCard.includes(':skip') || topCard.includes(':reverse')) {
+              SoundFX.playCheck();
+            } else {
+              SoundFX.playMove();
+            }
+          } else {
+            SoundFX.playCardDeal(1);
+          }
+        }
+      }
+
+      state.prevPhase = curPhase;
+      state.prevMoveCount = curMoves;
+      state.prevTopCard = topCard;
+    }
+
+    function enterRoomSession(sessionData) {
+      state.roomCode = sessionData.room_code;
+      state.playerId = sessionData.player_id;
+      sessionStorage.setItem('gamehub_player_id', state.playerId);
+      state.room = sessionData.room;
+      state.pendingWildCard = null;
+      state.prevPhase = state.room?.game_state?.phase ?? null;
+      state.prevMoveCount = state.room?.game_state?.move_count ?? 0;
+      state.prevTopCard = state.room?.game_state?.top_card ?? null;
+
+      window.history.replaceState({}, '', `/uno?room=${state.roomCode}`);
+      showGameView();
+      renderUnoTable();
+      connectWebSocket();
+    }
+
+    function disconnectWebSocket() {
+      state.intentionalClose = true;
+      clearInterval(state.pingInterval);
+      clearTimeout(state.reconnectTimer);
+      if (state.ws) {
+        state.ws.close();
+        state.ws = null;
+      }
+    }
+
+    function connectWebSocket() {
+      disconnectWebSocket();
+      state.intentionalClose = false;
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws/uno/${state.roomCode}?player_id=${encodeURIComponent(state.playerId)}`;
+
+      setWsStatus('connecting', 'Connecting');
+      const ws = new WebSocket(wsUrl);
+      state.ws = ws;
+
+      ws.onopen = () => {
+        setWsStatus('connected', 'Live');
+        state.pingInterval = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping' }));
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'state_update' && msg.room) {
+          state.room = msg.room;
+          triggerAudio(state.room);
+          renderUnoTable();
+        } else if (msg.type === 'error') {
+          showToast(msg.message || 'Action rejected');
+        }
+      };
+
+      ws.onclose = () => {
+        clearInterval(state.pingInterval);
+        if (!state.intentionalClose && state.roomCode) {
+          setWsStatus('disconnected', 'Reconnecting');
+          state.reconnectTimer = setTimeout(connectWebSocket, 1500);
+        }
+      };
+
+      ws.onerror = () => {
+        setWsStatus('disconnected', 'Error');
+      };
+    }
+
+    function sendWs(payload) {
+      if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+        showToast('Not connected to UNO server yet.');
+        return;
+      }
+      state.ws.send(JSON.stringify(payload));
+    }
+
+    function renderUnoTable() {
+      if (!state.room || !state.room.game_state) return;
+      const gs = state.room.game_state;
+      const players = gs.players || [];
+      const me = players.find((p) => p.id === state.playerId);
+      const mySeat = me ? me.seat : 0;
+
+      // Arrange opponents in seat order following mySeat
+      const opponents = [];
+      for (let offset = 1; offset < players.length; offset++) {
+        opponents.push(players[(mySeat + offset) % players.length]);
+      }
+
+      const oppRow = document.getElementById('opponents-row');
+      oppRow.className = opponents.length === 1
+        ? 'grid gap-3 grid-cols-1 max-w-sm mx-auto w-full'
+        : opponents.length === 2
+        ? 'grid gap-3 grid-cols-2'
+        : 'grid gap-3 sm:grid-cols-3';
+
+      oppRow.innerHTML = opponents
+        .map((opp) => {
+          const isTurn = gs.phase === 'playing' && gs.turn_seat === opp.seat;
+          const isVulnerable = gs.uno_vulnerable_seat === opp.seat;
+          const border = isVulnerable
+            ? 'border-[#A84438] ring-2 ring-[#A84438]/50'
+            : isTurn
+            ? 'border-[#7A6338] ring-1 ring-[#C88E32]/50'
+            : 'border-[#E2DFD5] dark:border-[#262B36]';
+          const statusDot = opp.is_bot
+            ? 'bg-[#C88E32]'
+            : opp.connected
+            ? 'bg-[#3D6B4F] dark:bg-[#589970]'
+            : 'bg-[#A84438]';
+
+          const miniCount = Math.min(opp.card_count || 0, 5);
+          const miniCards = Array.from({ length: miniCount }, () => renderUnoCardBackSvg('mini')).join('');
+
+          return `
+            <div class="rounded-xl border ${border} bg-[#FFFFFF] p-3.5 dark:bg-[#161920] transition-all duration-300">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="h-2 w-2 shrink-0 rounded-full ${statusDot}"></span>
+                  <span class="truncate font-display text-xs font-semibold text-[#18181B] dark:text-[#F3F4F6]">${opp.name}</span>
+                </div>
+                ${opp.card_count === 1 && opp.said_uno ? '<span class="rounded bg-[#C88E32] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#0F1115]">UNO</span>' : ''}
+                ${isVulnerable ? '<span class="rounded bg-[#A84438] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#F5F4F0]">NO UNO!</span>' : ''}
+              </div>
+              <div class="mt-2.5 flex items-center justify-between gap-2">
+                <div class="flex -space-x-2">${miniCards || '<span class="font-mono text-[10px] text-[#71717A]">0 cards</span>'}</div>
+                <span class="font-mono text-xs font-semibold text-[#52525B] dark:text-[#9CA3AF]">${opp.card_count} card${opp.card_count === 1 ? '' : 's'}</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      // Direction ring & active color
+      const isCw = (gs.direction ?? 1) === 1;
+      document.getElementById('direction-label').textContent = isCw ? 'Clockwise' : 'Counter-Clockwise';
+      document.getElementById('dir-icon-cw').classList.toggle('hidden', !isCw);
+      document.getElementById('dir-icon-ccw').classList.toggle('hidden', isCw);
+      const ringSvg = document.getElementById('direction-ring-svg');
+      ringSvg.classList.toggle('uno-ring-cw', isCw);
+      ringSvg.classList.toggle('uno-ring-ccw', !isCw);
+
+      const actPal = UNO_PALETTE[gs.active_color] || UNO_PALETTE.wild;
+      document.getElementById('active-color-dot').className = `h-3 w-3 rounded-full border border-[#F3F4F6]/40 ${actPal.dot}`;
+      document.getElementById('active-color-label').textContent = actPal.label;
+
+      // Draw & Discard piles
+      const isMyTurn = gs.phase === 'playing' && me && gs.turn_seat === mySeat;
+      const drawBtn = document.getElementById('draw-pile-btn');
+      drawBtn.disabled = !(isMyTurn && !gs.has_drawn_this_turn);
+      document.getElementById('draw-pile-graphic').innerHTML = renderUnoCardBackSvg('lg');
+      document.getElementById('deck-count-label').textContent = `Deck: ${gs.deck_count ?? 0}`;
+
+      const discardEl = document.getElementById('discard-slot');
+      discardEl.innerHTML = gs.top_card
+        ? renderUnoCardSvg(gs.top_card, { size: 'lg', extraClass: 'uno-card-enter' })
+        : '<div class="h-28 w-[78px] rounded-xl border border-dashed border-[#7A6338]/50"></div>';
+
+      // Center Status & CTAs
+      const statusText = document.getElementById('center-status-text');
+      const ctaWrap = document.getElementById('center-cta-wrap');
+      ctaWrap.innerHTML = '';
+
+      if (gs.phase === 'waiting') {
+        statusText.textContent = `${players.length}/4 players seated. Share code ${state.room.room_code} to invite friends.`;
+        const btns = [];
+        if (players.length >= 2) {
+          btns.push(`
+            <button id="start-uno-btn" type="button" class="rounded-lg bg-[#3D6B4F] px-4 py-2 text-xs font-semibold text-[#F5F4F0] transition hover:bg-[#335A42]">
+              Start Match (${players.length}P)
+            </button>
+          `);
+        }
+        if (players.length < 4) {
+          btns.push(`
+            <button id="fill-bots-btn" type="button" class="rounded-lg bg-[#C88E32] px-4 py-2 text-xs font-semibold text-[#0F1115] transition hover:bg-[#B47E28]">
+              Fill Bots &amp; Start (4P)
+            </button>
+          `);
+        }
+        ctaWrap.innerHTML = btns.join('');
+        const startBtn = document.getElementById('start-uno-btn');
+        if (startBtn) startBtn.addEventListener('click', () => sendWs({ type: 'start_game' }));
+        const fillBtn = document.getElementById('fill-bots-btn');
+        if (fillBtn) fillBtn.addEventListener('click', () => sendWs({ type: 'fill_bots' }));
+      } else if (gs.phase === 'finished') {
+        const iWon = me && gs.winner_seat === mySeat;
+        statusText.textContent = iWon
+          ? 'You emptied your hand and won the UNO match!'
+          : `${gs.winner_name || 'Opponent'} emptied their hand and won!`;
+        ctaWrap.innerHTML = `
+          <button id="center-restart-btn" type="button" class="rounded-lg bg-[#C88E32] px-5 py-2 text-xs font-semibold text-[#0F1115] transition hover:bg-[#B47E28]">
+            Play Again
+          </button>
+        `;
+        document.getElementById('center-restart-btn').addEventListener('click', () => sendWs({ type: 'restart' }));
+      } else {
+        const turnPlayer = players.find((p) => p.seat === gs.turn_seat);
+        statusText.textContent = gs.last_event || (isMyTurn ? 'Your turn — play a matching card or draw.' : `${turnPlayer?.name || 'Player'}'s turn...`);
+
+        const ctas = [];
+        if (isMyTurn && gs.has_drawn_this_turn) {
+          ctas.push(`
+            <button id="pass-turn-btn" type="button" class="rounded-lg border border-[#7A6338] bg-[#161920] px-4 py-1.5 text-xs font-semibold text-[#F3F4F6] transition hover:border-[#C88E32]">
+              Pass Turn
+            </button>
+          `);
+        }
+        if (gs.uno_vulnerable_seat !== null && gs.uno_vulnerable_seat !== mySeat) {
+          const vulnPlayer = players.find((p) => p.seat === gs.uno_vulnerable_seat);
+          ctas.push(`
+            <button id="catch-uno-btn" type="button" class="rounded-lg border border-[#D97A6E]/60 bg-[#A84438] px-4 py-1.5 text-xs font-bold text-[#F5F4F0] transition hover:bg-[#91392E]">
+              Catch ${vulnPlayer?.name || 'Opponent'} (+2)
+            </button>
+          `);
+        }
+        ctaWrap.innerHTML = ctas.join('');
+        const passBtn = document.getElementById('pass-turn-btn');
+        if (passBtn) passBtn.addEventListener('click', () => sendWs({ type: 'pass_turn' }));
+        const catchBtn = document.getElementById('catch-uno-btn');
+        if (catchBtn) {
+          catchBtn.addEventListener('click', () => {
+            SoundFX.playSelect();
+            sendWs({ type: 'catch_uno' });
+          });
+        }
+      }
+
+      // Local Player Hand & UNO! shout button
+      if (me) {
+        document.getElementById('my-name-label').textContent = me.name;
+        const hand = me.hand || [];
+        const legalSet = new Set(gs.legal_cards || []);
+        const canShoutUno = gs.phase === 'playing' && hand.length >= 1 && hand.length <= 2 && !me.said_uno;
+
+        document.getElementById('my-uno-badge').classList.toggle('hidden', !(hand.length === 1 && me.said_uno));
+        const unoBtn = document.getElementById('uno-shout-btn');
+        unoBtn.disabled = !canShoutUno;
+
+        document.getElementById('my-turn-hint').textContent = isMyTurn
+          ? (gs.has_drawn_this_turn ? 'Play drawn card or Pass' : 'Your turn — click card or Draw Pile')
+          : gs.phase === 'playing'
+          ? 'Waiting for opponent...'
+          : gs.phase === 'finished'
+          ? 'Match finished'
+          : 'Waiting in lobby';
+
+        const handPanel = document.getElementById('my-hand-panel');
+        handPanel.className = isMyTurn
+          ? 'rounded-xl border border-[#7A6338] ring-1 ring-[#C88E32]/40 bg-[#FFFFFF] p-4 dark:bg-[#161920] transition-all duration-300'
+          : 'rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-4 dark:border-[#262B36] dark:bg-[#161920] transition-all duration-300';
+
+        const cardsRow = document.getElementById('my-cards-row');
+        if (!hand.length) {
+          cardsRow.innerHTML = '<span class="font-mono text-xs text-[#71717A] dark:text-[#6B7280]">No cards in hand.</span>';
+        } else {
+          cardsRow.innerHTML = hand
+            .map((card) => {
+              const playable = isMyTurn && legalSet.has(card);
+              const dimmed = isMyTurn && !playable;
+              return `
+                <button
+                  type="button"
+                  data-card="${card}"
+                  ${playable ? '' : 'disabled'}
+                  class="hand-card-btn focus:outline-none"
+                >
+                  ${renderUnoCardSvg(card, { size: 'md', playable, dimmed })}
+                </button>
+              `;
+            })
+            .join('');
+
+          cardsRow.querySelectorAll('.hand-card-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              if (btn.disabled) return;
+              const card = btn.dataset.card;
+              if (card.startsWith('wild:')) {
+                state.pendingWildCard = card;
+                const modal = document.getElementById('wild-color-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                return;
+              }
+              sendWs({ type: 'play_card', card });
+            });
+          });
+        }
+      }
+
+      // Room Info & Log
+      document.getElementById('room-code-display').textContent = state.room.room_code;
+      const modePill = document.getElementById('mode-pill');
+      const inviteRow = document.getElementById('invite-link-row');
+      if (state.room.mode === 'bot') {
+        modePill.textContent = `BOTS · ${(state.room.difficulty || 'medium').toUpperCase()}`;
+        inviteRow.classList.add('hidden');
+      } else {
+        modePill.textContent = `UNO (${players.length}/4)`;
+        inviteRow.classList.remove('hidden');
+      }
+
+      const logEl = document.getElementById('action-log-list');
+      logEl.innerHTML = (gs.action_log || [])
+        .slice()
+        .reverse()
+        .map((line) => `<div class="rounded border border-[#E2DFD5]/70 bg-[#F5F4F0] px-2.5 py-1 dark:border-[#262B36]/80 dark:bg-[#0F1115]">${line}</div>`)
+        .join('');
+    }
+
+    // Wild color selector handlers
+    function closeWildModal() {
+      state.pendingWildCard = null;
+      const modal = document.getElementById('wild-color-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.querySelectorAll('.wild-color-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!state.pendingWildCard) return;
+        const card = state.pendingWildCard;
+        const chosenColor = btn.dataset.color;
+        closeWildModal();
+        sendWs({ type: 'play_card', card, chosen_color: chosenColor });
+      });
+    });
+    document.getElementById('cancel-wild-btn').addEventListener('click', closeWildModal);
+
+    document.getElementById('draw-pile-btn').addEventListener('click', () => {
+      sendWs({ type: 'draw_card' });
+    });
+
+    document.getElementById('uno-shout-btn').addEventListener('click', () => {
+      SoundFX.playSelect();
+      sendWs({ type: 'call_uno' });
+    });
+
+    // Setup controls
+    document.querySelectorAll('.seat-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedBotCount = Number(btn.dataset.bots);
+        document.querySelectorAll('.seat-btn').forEach((other) => {
+          const active = other === btn;
+          other.className = active
+            ? 'seat-btn rounded-lg border border-[#7A6338] bg-[#C88E32]/10 py-2 font-mono text-xs font-semibold text-[#7A6338] dark:text-[#C88E32] transition'
+            : 'seat-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 font-mono text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]';
+        });
+      });
+    });
+
+    document.querySelectorAll('.diff-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedDifficulty = btn.dataset.difficulty;
+        document.querySelectorAll('.diff-btn').forEach((other) => {
+          const active = other === btn;
+          other.className = active
+            ? 'diff-btn rounded-lg border border-[#7A6338] bg-[#C88E32]/10 py-2 text-xs font-semibold text-[#7A6338] dark:text-[#C88E32] transition'
+            : 'diff-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]';
+        });
+      });
+    });
+
+    document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
+    document.getElementById('start-bot-btn').addEventListener('click', () => createRoom('bot'));
+    document.getElementById('create-room-btn').addEventListener('click', () => createRoom('multiplayer'));
+
+    document.getElementById('join-room-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      joinRoomByCode(document.getElementById('join-code-input').value);
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', () => sendWs({ type: 'restart' }));
+    document.getElementById('leave-room-btn').addEventListener('click', () => {
+      disconnectWebSocket();
+      state.roomCode = null;
+      state.room = null;
+      window.history.replaceState({}, '', '/uno');
+      showSetupView();
+    });
+
+    document.getElementById('copy-code-btn').addEventListener('click', async () => {
+      if (!state.roomCode) return;
+      await navigator.clipboard.writeText(state.roomCode);
+      showToast(`Copied table code ${state.roomCode}`);
+    });
+
+    document.getElementById('copy-link-btn').addEventListener('click', async () => {
+      if (!state.roomCode) return;
+      const inviteUrl = `${window.location.origin}/uno?room=${state.roomCode}`;
+      await navigator.clipboard.writeText(inviteUrl);
+      showToast('Copied invite link.');
+    });
+
+    // Boot
+    lucide.createIcons();
+    syncThemeIcons();
+    SoundFX.bindToggleButton({
+      buttonId: 'mute-toggle-btn',
+      iconOnId: 'mute-icon-on',
+      iconOffId: 'mute-icon-off',
+    });
+    state.playerId = getOrCreatePlayerId();
+    initPlayerInput();
+
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    const actionParam = params.get('action');
+
+    if (roomParam) {
+      joinRoomByCode(roomParam);
+    } else if (actionParam === 'create') {
+      createRoom('multiplayer');
+    } else {
+      showSetupView();
+    }
+  </script>
+</body>
+</html>
