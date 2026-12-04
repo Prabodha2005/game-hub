@@ -15,6 +15,11 @@ from app.core.redis_client import get_redis
 from app.games.checkers.engine import create_initial_state as create_checkers_state
 from app.games.chess.engine import create_initial_state as create_chess_state
 from app.games.tictactoe.engine import create_initial_state as create_tictactoe_state
+from app.games.ludo.engine import (
+    add_player_to_table as add_ludo_player,
+    create_initial_state as create_ludo_state,
+    reset_match as reset_ludo_match,
+)
 from app.games.omi.engine import (
     add_player_to_table as add_omi_player,
     create_initial_state as create_omi_state,
@@ -40,11 +45,11 @@ ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LENGTH = 6
 ROOM_TTL_SECONDS = 7200  # 2 hours
 
-GameType = Literal["checkers", "chess", "poker", "omi", "tictactoe", "uno"]
+GameType = Literal["checkers", "chess", "poker", "omi", "tictactoe", "uno", "ludo"]
 RoomMode = Literal["multiplayer", "bot"]
 Difficulty = Literal["easy", "medium", "hard", "casual", "unbeatable"]
 
-MULTI_SEAT_GAMES: tuple[str, ...] = ("poker", "omi", "uno")
+MULTI_SEAT_GAMES: tuple[str, ...] = ("poker", "omi", "uno", "ludo")
 
 GAME_STATE_FACTORIES: dict[str, Callable[[], dict[str, Any]]] = {
     "checkers": create_checkers_state,
@@ -241,6 +246,27 @@ async def create_room(
         await save_room(room)
         return room, pid, "seat_0"
 
+    if game_type == "ludo":
+        ludo_state = create_ludo_state(
+            creator_id=pid,
+            creator_name=clean_name,
+            mode=mode,
+            bot_count=bot_count,
+            difficulty=difficulty,
+        )
+        room = {
+            "room_code": room_code,
+            "game_type": "ludo",
+            "mode": mode,
+            "difficulty": difficulty if mode == "bot" else None,
+            "status": "playing" if mode == "bot" else "waiting",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "players": sync_table_players_map(ludo_state),
+            "game_state": ludo_state,
+        }
+        await save_room(room)
+        return room, pid, "seat_0"
+
     first_seat, second_seat = GAME_SEATS[game_type]
 
     players: dict[str, Any] = {
@@ -297,6 +323,7 @@ async def join_room(
             "poker": add_poker_player,
             "omi": add_omi_player,
             "uno": add_uno_player,
+            "ludo": add_ludo_player,
         }
         add_fn = add_fn_map[room["game_type"]]
         if player_id:
@@ -315,7 +342,7 @@ async def join_room(
         new_pid = player_id.strip() if player_id else uuid4().hex
         room["game_state"] = add_fn(room["game_state"], new_pid, clean_name)
         room["players"] = sync_table_players_map(room["game_state"])
-        if room["game_type"] in ("omi", "uno") and room["game_state"].get("phase") != "waiting":
+        if room["game_type"] in ("omi", "uno", "ludo") and room["game_state"].get("phase") != "waiting":
             room["status"] = "playing"
         await save_room(room)
         seat_key = next(
@@ -382,6 +409,16 @@ async def restart_room_game(game_type: str, room_code: str) -> dict[str, Any] | 
 
     if game_type == "uno":
         room["game_state"] = reset_uno_match(room["game_state"])
+        room["players"] = sync_table_players_map(room["game_state"])
+        room["match_recorded"] = False
+        room["status"] = (
+            "playing" if room["game_state"]["phase"] == "playing" else "waiting"
+        )
+        await save_room(room)
+        return room
+
+    if game_type == "ludo":
+        room["game_state"] = reset_ludo_match(room["game_state"])
         room["players"] = sync_table_players_map(room["game_state"])
         room["match_recorded"] = False
         room["status"] = (

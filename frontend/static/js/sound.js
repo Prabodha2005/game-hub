@@ -372,6 +372,30 @@
       });
     },
 
+    // Ludo: tactile wooden/ivory dice rattle
+    playDice() {
+      [0, 0.055, 0.115].forEach((delay, idx) => {
+        playTone({
+          freqStart: 420 + idx * 65,
+          freqEnd: 170 + idx * 30,
+          duration: 0.045,
+          type: 'triangle',
+          gainPeak: 0.14,
+          delay,
+          filterFreq: 1600,
+        });
+        playNoise({
+          duration: 0.032,
+          filterType: 'bandpass',
+          freqStart: 1900,
+          freqEnd: 950,
+          q: 1.5,
+          gainPeak: 0.08,
+          delay,
+        });
+      });
+    },
+
     // Shared: ascending major chord arpeggio on win
     playWin() {
       const notes = [523.25, 659.25, 783.99, 1046.5];

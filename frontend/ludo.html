@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ludo (2-4 Player) — Modern Tabletop Club</title>
+  <script>
+    (function () {
+      const saved = localStorage.getItem('gamehub_theme');
+      const isDark = saved ? saved === 'dark' : true;
+      document.documentElement.classList.toggle('dark', isDark);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="/static/js/sound.js"></script>
+  <script src="/static/js/identity.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    .ludo-token {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      transition: left 380ms cubic-bezier(0.22, 1, 0.36, 1), top 380ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms ease;
+      will-change: left, top, transform;
+    }
+    .ludo-token-movable:hover {
+      transform: translate(-50%, -58%) scale(1.14);
+    }
+    @keyframes diceTumble {
+      0% { transform: rotate(0deg) scale(0.88); }
+      45% { transform: rotate(16deg) scale(1.1); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+    .dice-roll-anim {
+      animation: diceTumble 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes tokenRingPulse {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(229, 169, 60, 0.65); }
+      50% { box-shadow: 0 0 0 4px rgba(229, 169, 60, 0.95); }
+    }
+    .token-legal-pulse {
+      animation: tokenRingPulse 1.3s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#F5F4F0] text-[#18181B] dark:bg-[#0F1115] dark:text-[#F3F4F6] font-sans antialiased transition-colors duration-200 selection:bg-[#C88E32]/25">
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-20 border-b border-[#E2DFD5] bg-[#F5F4F0]/95 dark:border-[#262B36] dark:bg-[#0F1115]/95 backdrop-blur-sm transition-colors duration-200">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
+      <div class="flex items-center gap-3">
+        <a
+          href="/"
+          class="flex h-9 w-9 items-center justify-center rounded-full border border-[#7A6338] bg-[#FFFFFF] font-display text-xs font-bold tracking-wider text-[#18181B] dark:bg-[#161920] dark:text-[#F3F4F6] transition-colors duration-200"
+          title="Return to Game Hub Lobby"
+        >
+          GH
+        </a>
+        <a
+          href="/"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i data-lucide="arrow-left" class="h-3.5 w-3.5"></i>
+          <span>Lobby</span>
+        </a>
+        <div class="h-4 w-px bg-[#E2DFD5] dark:bg-[#262B36]"></div>
+        <div>
+          <h1 class="font-display text-base font-semibold tracking-tight text-[#18181B] dark:text-[#F3F4F6]">
+            Ludo (2-4 Player)
+          </h1>
+          <p class="text-[11px] text-[#71717A] dark:text-[#9CA3AF]">Cross-Track Race &bull; 8 Star Safe Zones</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Player Handle -->
+        <div class="flex items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200 focus-within:border-[#7A6338]">
+          <i data-lucide="user" class="h-3.5 w-3.5 text-[#71717A] dark:text-[#9CA3AF]"></i>
+          <label for="player-name" class="sr-only">Player Name</label>
+          <input
+            id="player-name"
+            type="text"
+            maxlength="20"
+            placeholder="Guest_01"
+            class="w-28 bg-transparent text-xs font-medium text-[#18181B] placeholder-[#A1A1AA] focus:outline-none dark:text-[#F3F4F6] dark:placeholder-[#6B7280]"
+          />
+          <button
+            id="player-edit-icon"
+            type="button"
+            title="Edit Guest name"
+            class="text-[#71717A] hover:text-[#18181B] dark:text-[#6B7280] dark:hover:text-[#F3F4F6]"
+          >
+            <i data-lucide="pencil" class="h-3 w-3"></i>
+          </button>
+          <span id="player-verified-icon" title="Verified Account" class="hidden text-[#3D6B4F] dark:text-[#C88E32]">
+            <i data-lucide="badge-check" class="h-3.5 w-3.5"></i>
+          </span>
+        </div>
+
+        <!-- WebSocket Status -->
+        <div
+          id="ws-badge"
+          class="hidden items-center gap-2 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#52525B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF]"
+        >
+          <span id="ws-dot" class="h-2 w-2 rounded-full bg-[#71717A]"></span>
+          <span id="ws-label" class="font-mono text-[11px]">Offline</span>
+        </div>
+
+        <!-- Sound Toggle -->
+        <button
+          id="mute-toggle-btn"
+          type="button"
+          title="Toggle sound effects"
+          aria-label="Toggle sound effects"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i id="mute-icon-on" data-lucide="volume-2" class="h-4 w-4 text-[#C88E32]"></i>
+          <i id="mute-icon-off" data-lucide="volume-x" class="hidden h-4 w-4 text-[#71717A] dark:text-[#6B7280]"></i>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          title="Toggle Light / Dark theme"
+          aria-label="Toggle Light / Dark theme"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] text-[#52525B] transition-colors duration-200 hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+        >
+          <i id="theme-icon-sun" data-lucide="sun" class="hidden h-4 w-4 text-[#C88E32]"></i>
+          <i id="theme-icon-moon" data-lucide="moon" class="hidden h-4 w-4 text-[#3A4659]"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-6 py-8">
+    <!-- SETUP VIEW -->
+    <section id="setup-view" class="mx-auto max-w-3xl">
+      <div class="mb-7 text-center">
+        <span class="inline-flex items-center gap-2 rounded-md border border-[#E2DFD5] bg-[#FFFFFF] px-2.5 py-1 font-mono text-[11px] font-medium text-[#7A6338] dark:border-[#7A6338]/60 dark:bg-[#161920] dark:text-[#C88E32]">
+          SELECT LUDO BOARD
+        </span>
+        <h2 class="mt-3 font-display text-3xl font-bold tracking-tight text-[#18181B] dark:text-[#F3F4F6]">
+          Ludo Tabletop
+        </h2>
+        <p class="mt-2 text-sm text-[#52525B] dark:text-[#9CA3AF]">
+          Deploy 4 tokens from Yard to Finish with bonus rolls on 6s &amp; captures, 8 safe zones, and exact entry.
+        </p>
+      </div>
+
+      <div class="grid gap-5 md:grid-cols-2">
+        <!-- Play vs AI Bots -->
+        <div class="flex flex-col justify-between rounded-xl border border-[#7A6338] bg-[#FFFFFF] p-6 dark:bg-[#161920] transition-colors duration-200">
+          <div>
+            <div class="flex items-center justify-between">
+              <div class="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] text-[#3D6B4F] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#6FA883]">
+                <i data-lucide="cpu" class="h-5 w-5"></i>
+              </div>
+              <span class="font-mono text-[11px] font-medium text-[#7A6338] dark:text-[#C88E32]">2-4 SEAT BOTS</span>
+            </div>
+            <h3 class="mt-4 font-display text-lg font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+              Play vs. AI Bots
+            </h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+              Pick 1v1 diagonal duel or full 4-corner tabletop race against tactical AI.
+            </p>
+
+            <div class="mt-4">
+              <span class="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#71717A] dark:text-[#9CA3AF]">
+                Opponents
+              </span>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-bots="1" class="seat-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 font-mono text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                  1 Bot (2P)
+                </button>
+                <button type="button" data-bots="2" class="seat-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 font-mono text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                  2 Bots (3P)
+                </button>
+                <button type="button" data-bots="3" class="seat-btn rounded-lg border border-[#7A6338] bg-[#C88E32]/10 py-2 font-mono text-xs font-semibold text-[#7A6338] dark:text-[#C88E32] transition">
+                  3 Bots (4P)
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-4">
+              <span class="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#71717A] dark:text-[#9CA3AF]">
+                Bot Skill
+              </span>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-difficulty="easy" class="diff-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                  Easy
+                </button>
+                <button type="button" data-difficulty="medium" class="diff-btn rounded-lg border border-[#7A6338] bg-[#C88E32]/10 py-2 text-xs font-semibold text-[#7A6338] dark:text-[#C88E32] transition">
+                  Medium
+                </button>
+                <button type="button" data-difficulty="hard" class="diff-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                  Hard
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button
+            id="start-bot-btn"
+            type="button"
+            class="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-[#A84438] px-4 py-2.5 text-sm font-semibold text-[#F5F4F0] transition hover:bg-[#91392E]"
+          >
+            <i data-lucide="play" class="h-4 w-4"></i>
+            <span>Start Bot Race</span>
+          </button>
+        </div>
+
+        <!-- Play with Friends -->
+        <div class="flex flex-col justify-between rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-6 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+          <div>
+            <div class="flex items-center justify-between">
+              <div class="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] text-[#7A6338] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#C88E32]">
+                <i data-lucide="users" class="h-5 w-5"></i>
+              </div>
+              <span class="font-mono text-[11px] font-medium text-[#52525B] dark:text-[#9CA3AF]">2-4 PLAYERS LIVE</span>
+            </div>
+            <h3 class="mt-4 font-display text-lg font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+              Play with Friends
+            </h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+              Open a private 2-to-4 player board. Start when 2+ players join or fill vacant seats with AI bots.
+            </p>
+
+            <button
+              id="create-room-btn"
+              type="button"
+              class="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-[#3D6B4F] px-4 py-2.5 text-sm font-semibold text-[#F5F4F0] transition hover:bg-[#335A42]"
+            >
+              <i data-lucide="plus-circle" class="h-4 w-4"></i>
+              <span>Create Ludo Room</span>
+            </button>
+          </div>
+
+          <form id="join-room-form" class="mt-5 border-t border-[#E2DFD5] pt-4 dark:border-[#262B36]">
+            <label for="join-code-input" class="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#71717A] dark:text-[#9CA3AF]">
+              Or Join with Room Code
+            </label>
+            <div class="flex gap-2">
+              <input
+                id="join-code-input"
+                type="text"
+                maxlength="6"
+                placeholder="A7K9P2"
+                class="w-full rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-center font-mono text-sm font-semibold uppercase tracking-[0.22em] text-[#18181B] placeholder-[#A1A1AA] focus:border-[#7A6338] focus:outline-none dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#F3F4F6] dark:placeholder-[#4B5563]"
+              />
+              <button
+                type="submit"
+                class="rounded-lg bg-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#18181B] transition hover:bg-[#D5D8DF] dark:bg-[#2B3240] dark:text-[#F3F4F6] dark:hover:bg-[#353D4E]"
+              >
+                Join
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME VIEW -->
+    <section id="game-view" class="hidden">
+      <div class="grid gap-7 lg:grid-cols-12 lg:items-start">
+        <!-- LEFT / CENTER: 15x15 LUDO BOARD -->
+        <div class="mx-auto w-full max-w-[560px] lg:col-span-7">
+          <!-- Player Cards Row -->
+          <div id="players-strip" class="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <!-- Populated dynamically -->
+          </div>
+
+          <!-- Board Frame -->
+          <div class="rounded-2xl border border-[#7A6338]/70 bg-[#1B1F27] p-2.5 shadow-xl sm:p-3.5">
+            <div class="relative aspect-square w-full overflow-hidden rounded-xl border border-[#2C3340] bg-[#E2DFD5] dark:bg-[#1E232D]">
+              <!-- 15x15 Symmetrical Grid -->
+              <div
+                id="ludo-board-grid"
+                class="grid h-full w-full grid-cols-15 grid-rows-15"
+                style="grid-template-columns: repeat(15, minmax(0, 1fr)); grid-template-rows: repeat(15, minmax(0, 1fr));"
+              ></div>
+
+              <!-- Smooth Animated Token Overlay -->
+              <div id="ludo-tokens-layer" class="pointer-events-none absolute inset-0">
+                <!-- Tokens positioned by percentage along track & yards -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Waiting Lobby CTAs if < 4 players -->
+          <div id="waiting-cta-bar" class="hidden mt-3 flex flex-wrap items-center justify-center gap-3 rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-4 dark:border-[#262B36] dark:bg-[#161920]"></div>
+        </div>
+
+        <!-- RIGHT SIDE PANEL: DICE ROLLER, STATUS, CODE, LOG -->
+        <aside class="space-y-4 lg:col-span-5">
+          <!-- Dice & Turn Control Card -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="flex items-center justify-between border-b border-[#E2DFD5] pb-3 dark:border-[#262B36]">
+              <div>
+                <span class="font-mono text-[10px] uppercase tracking-wider text-[#71717A] dark:text-[#6B7280]">Turn Controller</span>
+                <h3 id="turn-headline" class="mt-0.5 font-display text-lg font-bold text-[#18181B] dark:text-[#F3F4F6]">
+                  Roll Dice
+                </h3>
+              </div>
+              <span id="mode-pill" class="rounded border border-[#E2DFD5] bg-[#F5F4F0] px-2.5 py-1 font-mono text-[10px] font-medium text-[#52525B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]">
+                LUDO
+              </span>
+            </div>
+
+            <div class="mt-4 flex items-center justify-between gap-4">
+              <div class="flex items-center gap-3.5">
+                <div id="dice-face-box" class="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-[#E2DFD5] bg-[#F5F4F0] dark:border-[#262B36] dark:bg-[#0F1115]">
+                  <!-- SVG 6-pip die -->
+                </div>
+                <div>
+                  <p id="dice-status-title" class="font-display text-sm font-semibold text-[#18181B] dark:text-[#F3F4F6]">
+                    Ready to Roll
+                  </p>
+                  <p id="dice-status-sub" class="mt-0.5 text-xs text-[#52525B] dark:text-[#9CA3AF]">
+                    Roll 6 to deploy a token from your yard.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                id="roll-dice-btn"
+                type="button"
+                class="shrink-0 rounded-xl bg-[#C88E32] px-4 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#0F1115] transition hover:bg-[#B47E28] disabled:cursor-not-allowed disabled:bg-[#E5E7EB] disabled:text-[#A1A1AA] dark:disabled:bg-[#262B36] dark:disabled:text-[#6B7280]"
+              >
+                Roll Dice
+              </button>
+            </div>
+          </div>
+
+          <!-- Room Code Card -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[10px] uppercase tracking-wider text-[#71717A] dark:text-[#6B7280]">Room Code</span>
+              <button
+                id="copy-code-btn"
+                type="button"
+                class="inline-flex items-center gap-1 rounded border border-[#E2DFD5] bg-[#F5F4F0] px-2.5 py-1 text-[11px] font-medium text-[#52525B] transition hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6]"
+              >
+                <i data-lucide="copy" class="h-3 w-3"></i>
+                <span>Copy</span>
+              </button>
+            </div>
+            <p id="room-code-display" class="mt-2 font-mono text-2xl font-bold tracking-[0.24em] text-[#18181B] dark:text-[#F3F4F6]">
+              ------
+            </p>
+            <div id="invite-link-row" class="mt-3">
+              <button
+                id="copy-link-btn"
+                type="button"
+                class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-xs font-medium text-[#52525B] transition hover:border-[#7A6338] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF] dark:hover:border-[#7A6338] dark:hover:text-[#F3F4F6]"
+              >
+                <i data-lucide="link" class="h-3.5 w-3.5"></i>
+                <span>Copy Invite Link</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Action Log -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <h3 class="mb-2.5 font-display text-xs font-semibold uppercase tracking-wider text-[#52525B] dark:text-[#9CA3AF]">
+              Race Log
+            </h3>
+            <div id="action-log-list" class="max-h-48 space-y-1 overflow-y-auto pr-1 font-mono text-[11px] text-[#52525B] dark:text-[#9CA3AF]"></div>
+          </div>
+
+          <!-- Controls -->
+          <div class="rounded-xl border border-[#E2DFD5] bg-[#FFFFFF] p-5 dark:border-[#262B36] dark:bg-[#161920] transition-colors duration-200">
+            <div class="grid grid-cols-2 gap-2.5">
+              <button
+                id="restart-btn"
+                type="button"
+                class="flex items-center justify-center gap-1.5 rounded-lg bg-[#3D6B4F] px-3 py-2.5 text-xs font-semibold text-[#F5F4F0] transition hover:bg-[#335A42]"
+              >
+                <i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>
+                <span>Reset Race</span>
+              </button>
+              <button
+                id="leave-room-btn"
+                type="button"
+                class="flex items-center justify-center gap-1.5 rounded-lg bg-[#E5E7EB] px-3 py-2.5 text-xs font-semibold text-[#18181B] transition hover:bg-[#D5D8DF] dark:bg-[#2B3240] dark:text-[#F3F4F6] dark:hover:bg-[#353D4E]"
+              >
+                <i data-lucide="sliders-horizontal" class="h-3.5 w-3.5"></i>
+                <span>New Setup</span>
+              </button>
+            </div>
+            <a
+              href="/"
+              class="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] px-3 py-2 text-xs font-medium text-[#52525B] transition hover:border-[#C9C5B8] hover:text-[#18181B] dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF] dark:hover:border-[#363C4A] dark:hover:text-[#F3F4F6]"
+            >
+              <i data-lucide="arrow-left" class="h-3.5 w-3.5"></i>
+              <span>Back to Game Hub Lobby</span>
+            </a>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Banner -->
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-6 right-6 z-50 translate-y-4 rounded-lg border border-[#E2DFD5] bg-[#FFFFFF] px-4 py-2.5 text-xs font-medium text-[#18181B] opacity-0 shadow-lg transition-all duration-200 dark:border-[#262B36] dark:bg-[#161920] dark:text-[#F3F4F6]"
+    role="status"
+    aria-live="polite"
+  ></div>
+
+  <script>
+    const state = {
+      playerId: null,
+      roomCode: null,
+      room: null,
+      ws: null,
+      pingInterval: null,
+      reconnectTimer: null,
+      selectedBotCount: 3,
+      selectedDifficulty: 'medium',
+      intentionalClose: false,
+      prevPhase: null,
+      prevMoveCount: 0,
+      prevDiceCount: 0,
+      boardBuilt: false,
+    };
+
+    // Exact 52 outer track coordinates matching app/games/ludo/engine.py MAIN_TRACK
+    const MAIN_TRACK = [
+      [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
+      [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6],
+      [0, 7], [0, 8],
+      [1, 8], [2, 8], [3, 8], [4, 8], [5, 8],
+      [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
+      [7, 14], [8, 14],
+      [8, 13], [8, 12], [8, 11], [8, 10], [8, 9],
+      [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8],
+      [14, 7], [14, 6],
+      [13, 6], [12, 6], [11, 6], [10, 6], [9, 6],
+      [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
+      [7, 0], [6, 0],
+    ];
+
+    const START_OFFSETS = { red: 0, green: 13, yellow: 26, blue: 39 };
+    const SAFE_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+
+    const HOME_LANES = {
+      red: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
+      green: [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
+      yellow: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
+      blue: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]],
+    };
+
+    const YARD_SLOTS = {
+      red: [[1.5, 1.5], [1.5, 3.5], [3.5, 1.5], [3.5, 3.5]],
+      green: [[1.5, 10.5], [1.5, 12.5], [3.5, 10.5], [3.5, 12.5]],
+      yellow: [[10.5, 10.5], [10.5, 12.5], [12.5, 10.5], [12.5, 12.5]],
+      blue: [[10.5, 1.5], [10.5, 3.5], [12.5, 1.5], [12.5, 3.5]],
+    };
+
+    const FINISH_COORDS = {
+      red: [7.0, 6.2],
+      green: [6.2, 7.0],
+      yellow: [7.0, 7.8],
+      blue: [7.8, 7.0],
+    };
+
+    const COLOR_STYLES = {
+      red: { fill: '#A84438', rim: '#D97A6E', dark: '#6F261D', tint: 'bg-[#A84438]', text: 'text-[#A84438] dark:text-[#D97A6E]' },
+      green: { fill: '#3D6B4F', rim: '#6FA883', dark: '#244230', tint: 'bg-[#3D6B4F]', text: 'text-[#3D6B4F] dark:text-[#6FA883]' },
+      yellow: { fill: '#C88E32', rim: '#E5B869', dark: '#8A5E19', tint: 'bg-[#C88E32]', text: 'text-[#7A6338] dark:text-[#C88E32]' },
+      blue: { fill: '#3A5A7A', rim: '#7CA0C4', dark: '#22364A', tint: 'bg-[#3A5A7A]', text: 'text-[#3A5A7A] dark:text-[#7CA0C4]' },
+    };
+
+    function syncThemeIcons() {
+      const isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-icon-sun').classList.toggle('hidden', !isDark);
+      document.getElementById('theme-icon-moon').classList.toggle('hidden', isDark);
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('gamehub_theme', isDark ? 'dark' : 'light');
+      syncThemeIcons();
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-4');
+      }, 3200);
+    }
+
+    function getOrCreatePlayerId() {
+      let pid = sessionStorage.getItem('gamehub_player_id');
+      if (!pid) {
+        pid = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
+        sessionStorage.setItem('gamehub_player_id', pid);
+      }
+      return pid;
+    }
+
+    function getPlayerName() {
+      return PlayerIdentity.getPlayerName();
+    }
+
+    function initPlayerInput() {
+      PlayerIdentity.init({
+        onNameChange: (cleaned) => {
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            sendWs({ type: 'update_name', name: cleaned });
+          }
+          showToast(`Player handle saved as "${cleaned}"`);
+        },
+      });
+    }
+
+    function setWsStatus(status, text) {
+      const badge = document.getElementById('ws-badge');
+      const dot = document.getElementById('ws-dot');
+      const label = document.getElementById('ws-label');
+      badge.classList.remove('hidden');
+      badge.classList.add('flex');
+      dot.className =
+        status === 'connected'
+          ? 'h-2 w-2 rounded-full bg-[#3D6B4F] dark:bg-[#589970]'
+          : status === 'connecting'
+          ? 'h-2 w-2 rounded-full bg-[#C88E32] animate-pulse'
+          : 'h-2 w-2 rounded-full bg-[#A84438]';
+      label.textContent = text;
+    }
+
+    function showSetupView() {
+      document.getElementById('setup-view').classList.remove('hidden');
+      document.getElementById('game-view').classList.add('hidden');
+      document.getElementById('ws-badge').classList.add('hidden');
+    }
+
+    function showGameView() {
+      document.getElementById('setup-view').classList.add('hidden');
+      document.getElementById('game-view').classList.remove('hidden');
+      buildStaticBoard();
+    }
+
+    function buildStaticBoard() {
+      if (state.boardBuilt) return;
+      state.boardBuilt = true;
+      const grid = document.getElementById('ludo-board-grid');
+
+      const trackCoordToIdx = new Map(MAIN_TRACK.map(([r, c], idx) => [`${r},${c}`, idx]));
+      const startColorByCoord = new Map([
+        ['6,1', 'red'],
+        ['1,8', 'green'],
+        ['8,13', 'yellow'],
+        ['13,6', 'blue'],
+      ]);
+      const homeLaneColorByCoord = new Map();
+      Object.entries(HOME_LANES).forEach(([color, coords]) => {
+        coords.forEach(([r, c]) => homeLaneColorByCoord.set(`${r},${c}`, color));
+      });
+
+      const cellsHtml = [];
+
+      // 4 Symmetrical 6x6 Home Yards
+      const yards = [
+        { color: 'red', style: 'grid-column: 1 / span 6; grid-row: 1 / span 6;', bg: '#A84438' },
+        { color: 'green', style: 'grid-column: 10 / span 6; grid-row: 1 / span 6;', bg: '#3D6B4F' },
+        { color: 'yellow', style: 'grid-column: 10 / span 6; grid-row: 10 / span 6;', bg: '#C88E32' },
+        { color: 'blue', style: 'grid-column: 1 / span 6; grid-row: 10 / span 6;', bg: '#3A5A7A' },
+      ];
+      yards.forEach((y) => {
+        cellsHtml.push(`
+          <div style="${y.style} background:${y.bg};" class="relative flex items-center justify-center border border-[#1B1F27]/60 p-3 sm:p-4">
+            <div class="grid h-full w-full grid-cols-2 grid-rows-2 gap-3 rounded-xl border border-[#0F1115]/25 bg-[#F5F4F0] p-3 dark:bg-[#161920] sm:gap-4 sm:p-4">
+              <div class="rounded-full border-2 border-[#E2DFD5] bg-[#FFFFFF] dark:border-[#262B36] dark:bg-[#0F1115]"></div>
+              <div class="rounded-full border-2 border-[#E2DFD5] bg-[#FFFFFF] dark:border-[#262B36] dark:bg-[#0F1115]"></div>
+              <div class="rounded-full border-2 border-[#E2DFD5] bg-[#FFFFFF] dark:border-[#262B36] dark:bg-[#0F1115]"></div>
+              <div class="rounded-full border-2 border-[#E2DFD5] bg-[#FFFFFF] dark:border-[#262B36] dark:bg-[#0F1115]"></div>
+            </div>
+          </div>
+        `);
+      });
+
+      // Center 3x3 Finish Triangles
+      cellsHtml.push(`
+        <div style="grid-column: 7 / span 3; grid-row: 7 / span 3;" class="relative border border-[#1B1F27]/70 bg-[#161920]">
+          <svg class="h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="Center Finish">
+            <polygon points="0,0 50,50 0,100" fill="#A84438" stroke="#161920" stroke-width="1.5"/>
+            <polygon points="0,0 100,0 50,50" fill="#3D6B4F" stroke="#161920" stroke-width="1.5"/>
+            <polygon points="100,0 100,100 50,50" fill="#C88E32" stroke="#161920" stroke-width="1.5"/>
+            <polygon points="0,100 100,100 50,50" fill="#3A5A7A" stroke="#161920" stroke-width="1.5"/>
+            <circle cx="50" cy="50" r="10" fill="#0F1115" stroke="#C88E32" stroke-width="1.5"/>
+          </svg>
+        </div>
+      `);
+
+      // Remaining 72 track + home lane cells
+      for (let r = 0; r < 15; r++) {
+        for (let c = 0; c < 15; c++) {
+          const inCorner = (r < 6 || r > 8) && (c < 6 || c > 8);
+          const inCenter = r >= 6 && r <= 8 && c >= 6 && c <= 8;
+          if (inCorner || inCenter) continue;
+
+          const key = `${r},${c}`;
+          const trackIdx = trackCoordToIdx.get(key);
+          const startColor = startColorByCoord.get(key);
+          const laneColor = homeLaneColorByCoord.get(key);
+          const isSafe = trackIdx !== undefined && SAFE_INDICES.has(trackIdx);
+
+          let cellBg = 'bg-[#F5F4F0] dark:bg-[#181C24]';
+          let starColor = 'text-[#7A6338]/75 dark:text-[#C88E32]/80';
+
+          if (startColor) {
+            cellBg = '';
+            starColor = 'text-[#F5F4F0]';
+          } else if (laneColor) {
+            cellBg = '';
+          }
+
+          const inlineBg = startColor
+            ? `background:${COLOR_STYLES[startColor].fill};`
+            : laneColor
+            ? `background:${COLOR_STYLES[laneColor].fill}; opacity:0.88;`
+            : '';
+
+          const starIcon = isSafe
+            ? `<svg class="h-3.5 w-3.5 sm:h-4 sm:w-4 ${starColor}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 16.4l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 2.5z"/></svg>`
+            : '';
+
+          cellsHtml.push(`
+            <div
+              style="grid-column: ${c + 1}; grid-row: ${r + 1}; ${inlineBg}"
+              class="flex items-center justify-center border border-[#C9C5B8]/70 dark:border-[#2A303D]/90 ${cellBg}"
+            >
+              ${starIcon}
+            </div>
+          `);
+        }
+      }
+
+      grid.innerHTML = cellsHtml.join('');
+    }
+
+    function renderDieSvg(val) {
+      const pips = {
+        1: [[32, 32]],
+        2: [[19, 19], [45, 45]],
+        3: [[19, 19], [32, 32], [45, 45]],
+        4: [[19, 19], [45, 19], [19, 45], [45, 45]],
+        5: [[19, 19], [45, 19], [32, 32], [19, 45], [45, 45]],
+        6: [[19, 17], [45, 17], [19, 32], [45, 32], [19, 47], [45, 47]],
+      }[val || 1];
+
+      const dots = pips.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="4.6" fill="#C88E32"/>`).join('');
+      return `
+        <svg class="h-12 w-12" viewBox="0 0 64 64" aria-label="Die showing ${val || 1}">
+          <rect x="4" y="4" width="56" height="56" rx="12" fill="#161920" stroke="#7A6338" stroke-width="2"/>
+          ${dots}
+        </svg>
+      `;
+    }
+
+    function getTokenCoords(color, progress, tokenIdx) {
+      if (progress === -1) {
+        return YARD_SLOTS[color][tokenIdx];
+      }
+      if (progress >= 0 && progress <= 50) {
+        const gIdx = (START_OFFSETS[color] + progress) % 52;
+        return MAIN_TRACK[gIdx];
+      }
+      if (progress >= 51 && progress <= 55) {
+        return HOME_LANES[color][progress - 51];
+      }
+      return FINISH_COORDS[color];
+    }
+
+    async function createRoom(mode) {
+      try {
+        const res = await fetch('/api/lobby/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            game_type: 'ludo',
+            mode,
+            player_name: getPlayerName(),
+            player_id: state.playerId,
+            difficulty: state.selectedDifficulty,
+            bot_count: state.selectedBotCount,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not create Ludo room');
+        enterRoomSession(data);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function joinRoomByCode(code) {
+      const cleanCode = code.trim().toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(cleanCode)) {
+        showToast('Enter a valid 6-character room code.');
+        return;
+      }
+      try {
+        const res = await fetch(`/api/lobby/rooms/${cleanCode}/join`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            player_name: getPlayerName(),
+            player_id: state.playerId,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not join room');
+        enterRoomSession(data);
+      } catch (err) {
+        showToast(err.message);
+        window.history.replaceState({}, '', '/ludo');
+        showSetupView();
+      }
+    }
+
+    function triggerAudio(room) {
+      const gs = room?.game_state;
+      if (!gs) return;
+      const curPhase = gs.phase;
+      const curMoves = gs.move_count || 0;
+
+      if (state.prevPhase !== null) {
+        if (curPhase === 'finished' && state.prevPhase !== 'finished') {
+          const me = (gs.players || []).find((p) => p.id === state.playerId);
+          if (me && me.seat === gs.winner_seat) SoundFX.playWin();
+          else SoundFX.playLose();
+        } else if (curMoves > state.prevMoveCount) {
+          if (gs.turn_stage === 'move' || (gs.last_event && gs.last_event.includes('rolled'))) {
+            SoundFX.playDice();
+          } else if (gs.last_event && gs.last_event.includes('captured')) {
+            SoundFX.playCapture();
+          } else {
+            SoundFX.playMove();
+          }
+        }
+      }
+
+      state.prevPhase = curPhase;
+      state.prevMoveCount = curMoves;
+    }
+
+    function enterRoomSession(sessionData) {
+      state.roomCode = sessionData.room_code;
+      state.playerId = sessionData.player_id;
+      sessionStorage.setItem('gamehub_player_id', state.playerId);
+      state.room = sessionData.room;
+      state.prevPhase = state.room?.game_state?.phase ?? null;
+      state.prevMoveCount = state.room?.game_state?.move_count ?? 0;
+
+      window.history.replaceState({}, '', `/ludo?room=${state.roomCode}`);
+      showGameView();
+      renderLudo();
+      connectWebSocket();
+    }
+
+    function disconnectWebSocket() {
+      state.intentionalClose = true;
+      clearInterval(state.pingInterval);
+      clearTimeout(state.reconnectTimer);
+      if (state.ws) {
+        state.ws.close();
+        state.ws = null;
+      }
+    }
+
+    function connectWebSocket() {
+      disconnectWebSocket();
+      state.intentionalClose = false;
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws/ludo/${state.roomCode}?player_id=${encodeURIComponent(state.playerId)}`;
+
+      setWsStatus('connecting', 'Connecting');
+      const ws = new WebSocket(wsUrl);
+      state.ws = ws;
+
+      ws.onopen = () => {
+        setWsStatus('connected', 'Live');
+        state.pingInterval = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping' }));
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'state_update' && msg.room) {
+          state.room = msg.room;
+          triggerAudio(state.room);
+          renderLudo();
+        } else if (msg.type === 'error') {
+          showToast(msg.message || 'Invalid action');
+        }
+      };
+
+      ws.onclose = () => {
+        clearInterval(state.pingInterval);
+        if (!state.intentionalClose && state.roomCode) {
+          setWsStatus('disconnected', 'Reconnecting');
+          state.reconnectTimer = setTimeout(connectWebSocket, 1500);
+        }
+      };
+
+      ws.onerror = () => {
+        setWsStatus('disconnected', 'Error');
+      };
+    }
+
+    function sendWs(payload) {
+      if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+        showToast('Not connected to Ludo server yet.');
+        return;
+      }
+      state.ws.send(JSON.stringify(payload));
+    }
+
+    function renderLudo() {
+      if (!state.room || !state.room.game_state) return;
+      const gs = state.room.game_state;
+      const players = gs.players || [];
+      const me = players.find((p) => p.id === state.playerId);
+      const mySeat = me ? me.seat : -1;
+
+      // Top Players Strip
+      const strip = document.getElementById('players-strip');
+      strip.innerHTML = players
+        .map((p) => {
+          const isTurn = gs.phase === 'playing' && gs.turn_seat === p.seat;
+          const finishedCount = (p.tokens || []).filter((t) => t === 56).length;
+          const border = isTurn
+            ? 'border-[#7A6338] ring-1 ring-[#C88E32]/50'
+            : 'border-[#E2DFD5] dark:border-[#262B36]';
+          const col = COLOR_STYLES[p.color] || COLOR_STYLES.red;
+
+          return `
+            <div class="rounded-xl border ${border} bg-[#FFFFFF] px-3 py-2.5 dark:bg-[#161920] transition-all duration-200">
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background:${col.fill}"></span>
+                  <span class="truncate font-display text-xs font-semibold text-[#18181B] dark:text-[#F3F4F6]">${p.name}</span>
+                </div>
+                ${p.id === state.playerId ? '<span class="rounded border border-[#7A6338]/60 px-1 font-mono text-[9px] text-[#7A6338] dark:text-[#C88E32]">YOU</span>' : ''}
+              </div>
+              <div class="mt-1 flex items-center justify-between font-mono text-[10px] text-[#71717A] dark:text-[#9CA3AF]">
+                <span class="${col.text} font-semibold uppercase">${p.color}</span>
+                <span>${finishedCount}/4 Home</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      // Group tokens sharing the same board coordinate to prevent full overlap
+      const allTokens = [];
+      const coordBuckets = new Map();
+      players.forEach((p) => {
+        (p.tokens || []).forEach((prog, tokenIdx) => {
+          const [r, c] = getTokenCoords(p.color, prog, tokenIdx);
+          const key = `${r.toFixed(1)},${c.toFixed(1)}`;
+          if (!coordBuckets.has(key)) coordBuckets.set(key, []);
+          const item = { player: p, tokenIdx, prog, r, c, key };
+          coordBuckets.get(key).push(item);
+          allTokens.push(item);
+        });
+      });
+
+      const isMyMoveStage = gs.phase === 'playing' && me && gs.turn_seat === mySeat && gs.turn_stage === 'move';
+      const legalSet = new Set(isMyMoveStage ? gs.legal_tokens || [] : []);
+
+      const tokensLayer = document.getElementById('ludo-tokens-layer');
+      // Maintain stable DOM nodes by token key so CSS left/top transition glides smoothly!
+      const desiredIds = new Set();
+      allTokens.forEach((item) => {
+        const domId = `tok-${item.player.seat}-${item.tokenIdx}`;
+        desiredIds.add(domId);
+
+        const bucket = coordBuckets.get(item.key);
+        const slotIdx = bucket.indexOf(item);
+        let offsetX = 0;
+        let offsetY = 0;
+        if (bucket.length > 1) {
+          const angle = (slotIdx / bucket.length) * Math.PI * 2;
+          offsetX = Math.cos(angle) * 1.15;
+          offsetY = Math.sin(angle) * 1.15;
+        }
+
+        const leftPct = ((item.c + 0.5) / 15) * 100 + offsetX;
+        const topPct = ((item.r + 0.5) / 15) * 100 + offsetY;
+        const isMovable = item.player.seat === mySeat && legalSet.has(item.tokenIdx);
+        const col = COLOR_STYLES[item.player.color] || COLOR_STYLES.red;
+
+        let el = document.getElementById(domId);
+        if (!el) {
+          el = document.createElement('button');
+          el.id = domId;
+          el.type = 'button';
+          el.addEventListener('click', () => {
+            const seat = Number(el.dataset.seat);
+            const tIdx = Number(el.dataset.tokenIdx);
+            if (el.dataset.movable === 'true') {
+              sendWs({ type: 'move_token', token_index: tIdx });
+            }
+          });
+          tokensLayer.appendChild(el);
+        }
+
+        el.dataset.seat = item.player.seat;
+        el.dataset.tokenIdx = item.tokenIdx;
+        el.dataset.movable = isMovable ? 'true' : 'false';
+        el.disabled = !isMovable;
+        el.style.left = `${leftPct}%`;
+        el.style.top = `${topPct}%`;
+        el.className = isMovable
+          ? 'ludo-token ludo-token-movable pointer-events-auto z-20 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full token-legal-pulse cursor-pointer focus:outline-none'
+          : 'ludo-token pointer-events-none z-10 flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full opacity-95';
+
+        el.innerHTML = `
+          <span
+            class="flex h-full w-full items-center justify-center rounded-full border-2 shadow-md font-mono text-[9px] font-bold text-[#F5F4F0]"
+            style="background:${col.fill}; border-color:${isMovable ? '#E5A93C' : col.rim};"
+          >
+            ${item.tokenIdx + 1}
+          </span>
+        `;
+      });
+
+      Array.from(tokensLayer.children).forEach((child) => {
+        if (!desiredIds.has(child.id)) child.remove();
+      });
+
+      // Waiting CTA bar
+      const waitBar = document.getElementById('waiting-cta-bar');
+      if (gs.phase === 'waiting') {
+        waitBar.classList.remove('hidden');
+        const btns = [`<span class="text-xs text-[#52525B] dark:text-[#9CA3AF]">${players.length}/4 seated (${state.room.room_code})</span>`];
+        if (players.length >= 2) {
+          btns.push('<button id="start-ludo-btn" type="button" class="rounded-lg bg-[#3D6B4F] px-4 py-2 text-xs font-semibold text-[#F5F4F0] transition hover:bg-[#335A42]">Start Match</button>');
+        }
+        if (players.length < 4) {
+          btns.push('<button id="fill-bots-btn" type="button" class="rounded-lg bg-[#C88E32] px-4 py-2 text-xs font-semibold text-[#0F1115] transition hover:bg-[#B47E28]">Fill Bots &amp; Start</button>');
+        }
+        waitBar.innerHTML = btns.join('');
+        const sb = document.getElementById('start-ludo-btn');
+        if (sb) sb.addEventListener('click', () => sendWs({ type: 'start_game' }));
+        const fb = document.getElementById('fill-bots-btn');
+        if (fb) fb.addEventListener('click', () => sendWs({ type: 'fill_bots' }));
+      } else {
+        waitBar.classList.add('hidden');
+      }
+
+      // Dice Roller & Status Panel
+      const diceBox = document.getElementById('dice-face-box');
+      const rollBtn = document.getElementById('roll-dice-btn');
+      const turnHeadline = document.getElementById('turn-headline');
+      const diceTitle = document.getElementById('dice-status-title');
+      const diceSub = document.getElementById('dice-status-sub');
+
+      const shownVal = gs.dice_value || gs.last_roll?.value || 6;
+      diceBox.innerHTML = renderDieSvg(shownVal);
+      if (gs.move_count !== state.prevDiceCount) {
+        state.prevDiceCount = gs.move_count;
+        diceBox.classList.remove('dice-roll-anim');
+        void diceBox.offsetWidth;
+        diceBox.classList.add('dice-roll-anim');
+      }
+
+      const isMyRollTurn = gs.phase === 'playing' && me && gs.turn_seat === mySeat && gs.turn_stage === 'roll';
+      rollBtn.disabled = !isMyRollTurn;
+
+      if (gs.phase === 'waiting') {
+        turnHeadline.textContent = 'Waiting for Players';
+        diceTitle.textContent = 'Board Ready';
+        diceSub.textContent = `Share room code ${state.room.room_code} or add AI bots.`;
+      } else if (gs.phase === 'finished') {
+        const iWon = me && gs.winner_seat === mySeat;
+        turnHeadline.textContent = iWon ? 'You Won Ludo!' : `${gs.winner_name} Wins!`;
+        diceTitle.textContent = 'Race Complete';
+        diceSub.textContent = gs.last_event || 'All 4 tokens reached the finish triangle.';
+      } else {
+        const turnP = players.find((p) => p.seat === gs.turn_seat);
+        if (gs.turn_seat === mySeat) {
+          turnHeadline.textContent = gs.turn_stage === 'roll' ? 'Your Turn — Roll' : `Move a Token (+${gs.dice_value})`;
+          diceTitle.textContent = gs.turn_stage === 'roll' ? 'Click Roll Dice' : `Rolled ${gs.dice_value}!`;
+          diceSub.textContent = gs.turn_stage === 'roll'
+            ? (gs.consecutive_sixes > 0 ? `Bonus roll! (${gs.consecutive_sixes} consecutive 6)` : 'Roll to advance your tokens.')
+            : 'Click any highlighted gold-ring token on the board.';
+        } else {
+          turnHeadline.textContent = `${turnP?.name || 'Player'}'s Turn`;
+          diceTitle.textContent = gs.last_roll ? `${gs.last_roll.name}: ${gs.last_roll.note}` : 'Waiting...';
+          diceSub.textContent = gs.last_event || 'Observing turn...';
+        }
+      }
+
+      // Room Info & Action Log
+      document.getElementById('room-code-display').textContent = state.room.room_code;
+      const modePill = document.getElementById('mode-pill');
+      const inviteRow = document.getElementById('invite-link-row');
+      if (state.room.mode === 'bot') {
+        modePill.textContent = `BOTS · ${(state.room.difficulty || 'medium').toUpperCase()}`;
+        inviteRow.classList.add('hidden');
+      } else {
+        modePill.textContent = `LUDO (${players.length}/4)`;
+        inviteRow.classList.remove('hidden');
+      }
+
+      const logEl = document.getElementById('action-log-list');
+      logEl.innerHTML = (gs.action_log || [])
+        .slice()
+        .reverse()
+        .map((line) => `<div class="rounded border border-[#E2DFD5]/70 bg-[#F5F4F0] px-2.5 py-1 dark:border-[#262B36]/80 dark:bg-[#0F1115]">${line}</div>`)
+        .join('');
+    }
+
+    document.getElementById('roll-dice-btn').addEventListener('click', () => {
+      sendWs({ type: 'roll_dice' });
+    });
+
+    // Setup controls
+    document.querySelectorAll('.seat-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedBotCount = Number(btn.dataset.bots);
+        document.querySelectorAll('.seat-btn').forEach((other) => {
+          const active = other === btn;
+          other.className = active
+            ? 'seat-btn rounded-lg border border-[#7A6338] bg-[#C88E32]/10 py-2 font-mono text-xs font-semibold text-[#7A6338] dark:text-[#C88E32] transition'
+            : 'seat-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 font-mono text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]';
+        });
+      });
+    });
+
+    document.querySelectorAll('.diff-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedDifficulty = btn.dataset.difficulty;
+        document.querySelectorAll('.diff-btn').forEach((other) => {
+          const active = other === btn;
+          other.className = active
+            ? 'diff-btn rounded-lg border border-[#7A6338] bg-[#C88E32]/10 py-2 text-xs font-semibold text-[#7A6338] dark:text-[#C88E32] transition'
+            : 'diff-btn rounded-lg border border-[#E2DFD5] bg-[#F5F4F0] py-2 text-xs font-semibold text-[#52525B] transition dark:border-[#262B36] dark:bg-[#0F1115] dark:text-[#9CA3AF]';
+        });
+      });
+    });
+
+    document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
+    document.getElementById('start-bot-btn').addEventListener('click', () => createRoom('bot'));
+    document.getElementById('create-room-btn').addEventListener('click', () => createRoom('multiplayer'));
+
+    document.getElementById('join-room-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      joinRoomByCode(document.getElementById('join-code-input').value);
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', () => sendWs({ type: 'restart' }));
+    document.getElementById('leave-room-btn').addEventListener('click', () => {
+      disconnectWebSocket();
+      state.roomCode = null;
+      state.room = null;
+      window.history.replaceState({}, '', '/ludo');
+      showSetupView();
+    });
+
+    document.getElementById('copy-code-btn').addEventListener('click', async () => {
+      if (!state.roomCode) return;
+      await navigator.clipboard.writeText(state.roomCode);
+      showToast(`Copied room code ${state.roomCode}`);
+    });
+
+    document.getElementById('copy-link-btn').addEventListener('click', async () => {
+      if (!state.roomCode) return;
+      const inviteUrl = `${window.location.origin}/ludo?room=${state.roomCode}`;
+      await navigator.clipboard.writeText(inviteUrl);
+      showToast('Copied invite link.');
+    });
+
+    // Boot
+    lucide.createIcons();
+    syncThemeIcons();
+    SoundFX.bindToggleButton({
+      buttonId: 'mute-toggle-btn',
+      iconOnId: 'mute-icon-on',
+      iconOffId: 'mute-icon-off',
+    });
+    state.playerId = getOrCreatePlayerId();
+    initPlayerInput();
+
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    const actionParam = params.get('action');
+
+    if (roomParam) {
+      joinRoomByCode(roomParam);
+    } else if (actionParam === 'create') {
+      createRoom('multiplayer');
+    } else {
+      showSetupView();
+    }
+  </script>
+</body>
+</html>

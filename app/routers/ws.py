@@ -26,6 +26,13 @@ from app.games.checkers.engine import (
 )
 from app.games.chess.bot import choose_best_move as choose_chess_move
 from app.games.chess.engine import apply_move as apply_chess_move
+from app.games.ludo.bot import choose_token_move as choose_ludo_token
+from app.games.ludo.engine import (
+    fill_vacant_seats_with_bots as fill_ludo_bots,
+    move_token as move_ludo_token,
+    roll_dice as roll_ludo_dice,
+    start_game as start_ludo_game,
+)
 from app.games.omi.bot import choose_card as choose_omi_card, choose_trump as choose_omi_trump
 from app.games.omi.engine import (
     fill_vacant_seats_with_bots as fill_omi_bots,
@@ -78,6 +85,62 @@ async def _record_match_if_finished(room: dict[str, Any]) -> None:
     if room.get("status") == "finished" and not room.get("match_recorded"):
         if await record_completed_room_match(room):
             room["match_recorded"] = True
+
+
+async def _run_ludo_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
+    """Execute Ludo AI bot rolls and token moves with natural ~0.95s delays."""
+    for _ in range(32):
+        async with lock:
+            room = await get_room("ludo", room_code)
+            if not room:
+                return
+            gs = room["game_state"]
+            if gs.get("phase") != "playing":
+                return
+            turn_seat = gs.get("turn_seat")
+            turn_player = next(
+                (p for p in gs["players"] if p["seat"] == turn_seat), None
+            )
+            if not turn_player or not turn_player.get("is_bot"):
+                return
+            expected_move_count = gs.get("move_count", 0)
+            expected_turn_seat = turn_seat
+            difficulty: Difficulty = room.get("difficulty") or "medium"
+
+        await asyncio.sleep(0.95)
+
+        async with lock:
+            latest = await get_room("ludo", room_code)
+            if not latest:
+                return
+            lgs = latest["game_state"]
+            if (
+                lgs.get("phase") != "playing"
+                or lgs.get("move_count", 0) != expected_move_count
+                or lgs.get("turn_seat") != expected_turn_seat
+            ):
+                return
+
+            bot_player = next(
+                (p for p in lgs["players"] if p["seat"] == expected_turn_seat), None
+            )
+            if not bot_player or not bot_player.get("is_bot"):
+                return
+
+            if lgs.get("turn_stage") == "roll":
+                next_state = roll_ludo_dice(lgs, bot_player["id"])
+            else:
+                token_idx = choose_ludo_token(
+                    lgs, bot_player, int(lgs["dice_value"]), difficulty
+                )
+                next_state = move_ludo_token(lgs, bot_player["id"], token_idx)
+
+            latest["game_state"] = next_state
+            if next_state["phase"] == "finished":
+                latest["status"] = "finished"
+                await _record_match_if_finished(latest)
+            await save_room(latest)
+            await room_manager.broadcast_room_state(latest)
 
 
 async def _run_uno_bot_turns(room_code: str, lock: asyncio.Lock) -> None:
@@ -406,6 +469,14 @@ async def game_room_ws(
             )
             if turn_player and turn_player.get("is_bot"):
                 asyncio.create_task(_run_uno_bot_turns(code, lock))
+    elif game_type == "ludo" and updated_room:
+        gs = updated_room["game_state"]
+        if gs.get("phase") == "playing":
+            turn_player = next(
+                (p for p in gs["players"] if p["seat"] == gs.get("turn_seat")), None
+            )
+            if turn_player and turn_player.get("is_bot"):
+                asyncio.create_task(_run_ludo_bot_turns(code, lock))
 
     try:
         while True:
@@ -430,6 +501,7 @@ async def game_room_ws(
                 run_poker_bots = False
                 run_omi_bots = False
                 run_uno_bots = False
+                run_ludo_bots = False
                 async with lock:
                     current_room = await get_room(game_type, code)
                     if current_room is None:
@@ -454,6 +526,8 @@ async def game_room_ws(
                             run_omi_bots = True
                         elif game_type == "uno":
                             run_uno_bots = True
+                        elif game_type == "ludo":
+                            run_ludo_bots = True
 
                 if run_poker_bots:
                     await _run_poker_bot_turns(code, lock)
@@ -461,6 +535,60 @@ async def game_room_ws(
                     await _run_omi_bot_turns(code, lock)
                 elif run_uno_bots:
                     await _run_uno_bot_turns(code, lock)
+                elif run_ludo_bots:
+                    await _run_ludo_bot_turns(code, lock)
+                continue
+
+            if game_type == "ludo" and msg_type in ("fill_bots", "start_game", "roll_dice", "move_token"):
+                run_ludo_bots = False
+                async with lock:
+                    current_room = await get_room("ludo", code)
+                    if current_room is None:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": "Room not found."}
+                        )
+                        continue
+                    if not player_id or find_player_color(current_room, player_id) is None:
+                        await room_manager.send_personal(
+                            websocket,
+                            {"type": "error", "message": "You are not seated at this Ludo board."},
+                        )
+                        continue
+
+                    try:
+                        lgs = current_room["game_state"]
+                        if msg_type == "fill_bots":
+                            diff = current_room.get("difficulty") or "medium"
+                            next_lgs = fill_ludo_bots(lgs, difficulty=diff)
+                            current_room["players"] = sync_table_players_map(next_lgs)
+                        elif msg_type == "start_game":
+                            next_lgs = start_ludo_game(lgs)
+                        elif msg_type == "roll_dice":
+                            next_lgs = roll_ludo_dice(lgs, player_id=player_id)
+                        else:
+                            token_idx = payload.get("token_index")
+                            next_lgs = move_ludo_token(
+                                lgs, player_id=player_id, token_index=token_idx
+                            )
+                    except ValueError as exc:
+                        await room_manager.send_personal(
+                            websocket, {"type": "error", "message": str(exc)}
+                        )
+                        continue
+
+                    current_room["game_state"] = next_lgs
+                    if next_lgs["phase"] == "finished":
+                        current_room["status"] = "finished"
+                        await _record_match_if_finished(current_room)
+                    elif next_lgs["phase"] == "playing":
+                        current_room["status"] = "playing"
+
+                    await save_room(current_room)
+                    await room_manager.broadcast_room_state(current_room)
+                    run_ludo_bots = next_lgs["phase"] == "playing"
+
+                if run_ludo_bots:
+                    await _run_ludo_bot_turns(code, lock)
                 continue
 
             if game_type == "uno" and msg_type in ("fill_bots", "start_game", "play_card", "draw_card", "pass_turn", "call_uno", "catch_uno"):
